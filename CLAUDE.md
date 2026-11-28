@@ -36,3 +36,6 @@ version number the app should now show once Netlify has deployed `main`:
 - **park it**: commit all current work, even if unfinished, with a "WIP: ..." message, and push it to this
   session's own branch (never `NextVersion` or `main`). Reply with the branch name and a one-line note
   on where things stand so a later session can resume.
+- **steps**: give step-by-step numbered instructions for doing the thing yourself. Include the exact URL
+  for each page or setting whenever one exists (e.g. the Netlify, Supabase, TMDB or GitHub page), and name
+  the buttons and menu items to click.
