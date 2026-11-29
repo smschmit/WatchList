@@ -1,5 +1,5 @@
 // Changes to the list that come from TMDB: linking, filling in, adding titles, favorite actors.
-import { toast, today, norm } from './util.js';
+import { toast, today, localToday, norm } from './util.js';
 import { state, normShow, normActor, save, canEdit, actorByTmdb } from './state.js';
 import { isMovie } from './shows.js';
 import { statusNames, spoilerStatusNames } from './categories.js';
@@ -108,7 +108,9 @@ export async function linkAndFill(s, hit) {
 }
 // Change a show's status. Statuses flagged to (Finished, Rewatching, Dropped unless changed) turn the TV show's
 // Show spoilers switch on; nothing ever turns it off. Returns true if it was just turned on.
+// Moving a title to Finished (or its stand-in, see seenStatus) records today as its watched date, unless it has one.
 export function setStatus(s, value) {
+  if (value && value !== s.status && value === seenStatus() && !s.watchedAt) s.watchedAt = localToday();
   s.status = value;
   if (s.spoilers || isMovie(s) || !spoilerStatusNames().includes(value)) return false;
   s.spoilers = true;

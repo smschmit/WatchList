@@ -64,7 +64,7 @@ export function creditsFor(pid) {
   const hit = readStore()[pid];
   if (hit && Date.now() - hit.t < MAX_AGE) return Promise.resolve(hit.c.map(expand));
   // An actor page opened this session already has the full credits.
-  const full = memCache.get(`person3:${pid}`);
+  const full = memCache.get(`person4:${pid}`);
   if (full) return Promise.resolve(remember(pid, compact(full.v.credits)));
   if (inflight.has(pid)) return inflight.get(pid);
   const job = tmdb(`/person/${pid}/combined_credits`).then((d) => {

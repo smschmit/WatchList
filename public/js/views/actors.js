@@ -1,9 +1,11 @@
 // One actor's page, and the favorite actors page.
-import { el, toast, today, norm } from '../util.js';
+import { el, toast, today, norm, localToday } from '../util.js';
 import { state, readOnly, save, canEdit, actorByTmdb, listShowFor } from '../state.js';
 import { favNamesFor, statusNames, seenStatusNames } from '../categories.js';
 import { go, listHash, recall, remember, restoreScroll, syncLastHash } from '../router.js';
-import { getPerson, roleTier, knownScore, searchPeoplePage } from '../tmdb.js';
+import { getPerson, roleTier, knownScore, searchPeoplePage, ageOn } from '../tmdb.js';
+import { extraSection, extraOpen } from '../extra.js';
+import { fmtDate } from '../facts.js';
 import { addFromTmdb, addAsFinished, removeShow, slimCredits, noteNewCredits } from '../library.js';
 import { recordView } from '../recent.js';
 import { pinTitle } from '../pagetitle.js';
@@ -105,7 +107,16 @@ export function viewActor(r) {
       el('div', { class: 'row' }, el('h1', {}, p.name), heartBtn({ id: p.id, name: p.name, profile: p.profile }, a)),
       countLine,
       a ? el('label', { class: 'field wide' }, 'Note', note) : null,
-      p.bio ? el('details', {}, el('summary', {}, 'Biography'), el('p', { class: 'small' }, p.bio)) : null));
+      p.bio ? el('details', {}, el('summary', {}, 'Biography'), el('p', { class: 'small' }, p.bio)) : null,
+      // Extra details: birth and death, and while open, the actor's age on each filmography row.
+      p.birthday || p.birthplace ? extraSection((box) => {
+        const now = ageOn(p.birthday, p.deathday || localToday());
+        box.append(...[
+          p.birthday ? el('div', {}, el('span', { class: 'muted' }, 'Born: '), fmtDate(p.birthday), !p.deathday && now != null ? ` (age ${now})` : '') : null,
+          p.deathday ? el('div', {}, el('span', { class: 'muted' }, 'Died: '), fmtDate(p.deathday), now != null ? ` (age ${now})` : '') : null,
+          p.birthplace ? el('div', {}, el('span', { class: 'muted' }, 'Birthplace: '), p.birthplace) : null,
+          p.birthday ? el('div', { class: 'muted' }, 'Ages are shown on each title below while this is open (TV: at the premiere).') : null].filter(Boolean));
+      }, { onToggle: () => { if (typeof fill === 'function') fill(); } }) : null));
     if (location.hash === here) pinTitle(head.querySelector('h1'));
 
     // Filters, sort and search are remembered per page so Back brings the list back the same way.
@@ -242,6 +253,13 @@ export function viewActor(r) {
           ...fixes.slice(0, 2).map((x) => el('button', { class: 'btn small', onclick: () => change(x.run) }, `${x.label} (${x.k})`))));
       }
     }
+    // Age in this title (from the release or premiere date), only while Extra details is open.
+    function ageText(c) {
+      if (!extraOpen() || !p.birthday) return '';
+      const n = ageOn(p.birthday, c.date);
+      if (n == null || (p.deathday && c.date > p.deathday)) return '';
+      return c.type === 'tv' ? `age ${n} at premiere` : `age ${n}`;
+    }
     function creditRow(c) {
       const mine = listShowFor(c);
       const addWith = (fn) => async (e) => {
@@ -263,7 +281,7 @@ export function viewActor(r) {
         el('div', { class: 'credit-body' },
           el('div', {}, el('a', { class: 'credit-title', href }, el('b', {}, c.title)), ` ${c.year || ''} · ${c.type === 'tv' ? 'TV' : 'Movie'}`),
           el('div', { class: 'muted small' }, roleTier(c) ? el('span', { class: `role-tag role-${roleTier(c) === 'Guest' || roleTier(c) === 'Small role' ? 'minor' : 'major'}` }, roleTier(c)) : null,
-            [c.character, c.episodes ? `${c.episodes} ep` : '', sortBy === 'rating' && rated(c) ? `★ ${c.rating.toFixed(1)}` : ''].filter(Boolean).join(' · ')),
+            [c.character, c.episodes ? `${c.episodes} ep` : '', sortBy === 'rating' && rated(c) ? `★ ${c.rating.toFixed(1)}` : '', ageText(c)].filter(Boolean).join(' · ')),
           favLine(c, { skip: p.name })),
         action);
     }

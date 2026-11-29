@@ -2,7 +2,7 @@
 import { el, toast, download, today, storageUsed } from '../util.js';
 import { state, setState, normalizeState, save, canEdit } from '../state.js';
 import { totalHours, fieldOf } from '../shows.js';
-import { favNamesFor, SORTS } from '../categories.js';
+import { favNamesFor, SORTS, recByOf } from '../categories.js';
 import { render } from '../router.js';
 import { APP_VERSION } from '../version.js';
 import { progressLabel } from '../progress.js';
@@ -23,6 +23,8 @@ export const EXPORT_COLS = [
   ['TMDB', (s) => (s.tmdb && s.tmdb.id ? `https://www.themoviedb.org/${s.tmdb.type}/${s.tmdb.id}` : '')],
   ['TMDB Status (last check)', (s) => (s.facts ? s.facts.status : '')],
   ['Progress', (s) => progressLabel(s)],
+  ['Watched On', (s) => s.watchedAt || ''],
+  ['Recommended By', (s) => recByOf(s).join(', ')],
   ['On My Services', (s) => (s.watch ? [...(s.watch.stream || []), ...(s.watch.free || [])].filter(isMine).join(', ') : '')],
   ['Spoilers', (s) => (s.spoilers ? 'On' : '')],
 ];
@@ -132,5 +134,5 @@ export function viewAccount() {
         el('button', { class: 'btn edit-only', onclick: () => file.click() }, 'Import backup…'), file),
       el('p', { class: 'muted small' }, 'Update Google Sheet overwrites the “Watch list (app)” tab with the current list. Edits made in the sheet don’t come back into the app.')),
     el('section', { class: 'card' }, storageSection()),
-    el('p', { class: 'muted small' }, `Version ${APP_VERSION}. Show data and images from TMDB; this app is not endorsed or certified by TMDB. Where to watch data from JustWatch.`));
+    el('p', { class: 'muted small' }, `Version ${APP_VERSION}. Show data and images from TMDB; this app is not endorsed or certified by TMDB. Where to watch data from JustWatch. Summaries from Wikipedia (CC BY-SA).`));
 }

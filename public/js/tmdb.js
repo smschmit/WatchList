@@ -94,10 +94,11 @@ const GENRES = { 28: ['Action'], 12: ['Adventure'], 16: ['Animation'], 35: ['Com
   10759: ['Action', 'Adventure'], 10762: ['Kids'], 10763: ['News'], 10764: ['Reality'], 10765: ['Sci-Fi', 'Fantasy'],
   10766: ['Soap'], 10767: ['Talk'], 10768: ['War', 'Politics'] };
 export const genreNames = (ids) => [...new Set((ids || []).flatMap((id) => GENRES[id] || []))];
-// Key bumped (person2: billing order and vote counts; person3: genres and rating) so older cached copies aren't used.
+// Key bumped (person2: billing order and vote counts; person3: genres and rating; person4: birthday and full dates, for ages)
+// so older cached copies aren't used.
 export function getPerson(pid, { fresh = false } = {}) {
-  if (fresh) uncache(`person3:${pid}`);
-  return cached(`person3:${pid}`, async () => {
+  if (fresh) uncache(`person4:${pid}`);
+  return cached(`person4:${pid}`, async () => {
     const [p, c] = await Promise.all([tmdb(`/person/${pid}`), tmdb(`/person/${pid}/combined_credits`)]);
     const seen = new Map();
     for (const x of c.cast || []) {
@@ -106,7 +107,7 @@ export function getPerson(pid, { fresh = false } = {}) {
       const k = `${type}:${x.id}`;
       const date = x.first_air_date || x.release_date || '';
       const item = seen.get(k) || {
-        id: x.id, type, title: x.name || x.title, year: date ? Number(date.slice(0, 4)) : null, poster: x.poster_path,
+        id: x.id, type, title: x.name || x.title, year: date ? Number(date.slice(0, 4)) : null, date: date || null, poster: x.poster_path,
         character: '', episodes: 0, popularity: x.popularity || 0, voteCount: x.vote_count || 0, rating: x.vote_average || 0, order: null,
         genres: genreNames(x.genre_ids),
         appearance: SKIP_GENRES.some((g) => (x.genre_ids || []).includes(g)) || /\b(self|himself|herself|themselves)\b/i.test(x.character || ''),
@@ -117,6 +118,7 @@ export function getPerson(pid, { fresh = false } = {}) {
       seen.set(k, item);
     }
     return { id: p.id, name: p.name, profile: p.profile_path, bio: p.biography || '', known: p.known_for_department || '',
+      birthday: p.birthday || null, deathday: p.deathday || null, birthplace: p.place_of_birth || '',
       credits: [...seen.values()].sort((a, b) => (b.year || 0) - (a.year || 0)) };
   });
 }
@@ -204,6 +206,28 @@ export function getBackdrops(t) {
       .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0))
       .slice(0, 6).map((b) => ({ path: b.file_path }));
   });
+}
+// Every image TMDB has for a title (English or no text), best voted first, for "More images". Kept in memory only:
+// a big movie has hundreds, which would crowd the saved cache.
+const imageCache = new Map();
+export async function getAllImages(t) {
+  const key = `${t.type}:${t.id}`;
+  if (imageCache.has(key)) return imageCache.get(key);
+  const d = await tmdb(`/${t.type}/${t.id}/images`, { include_image_language: 'en,null' });
+  const slim = (list) => (list || []).filter((x) => x.file_path)
+    .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0))
+    .map((x) => ({ path: x.file_path, w: x.width, h: x.height }));
+  const v = { backdrops: slim(d.backdrops), posters: slim(d.posters), logos: slim(d.logos) };
+  imageCache.set(key, v);
+  if (imageCache.size > 30) imageCache.delete(imageCache.keys().next().value);
+  return v;
+}
+// Age on a date, from birthday (both 'YYYY-MM-DD'). Null if either is missing.
+export function ageOn(birthday, date) {
+  if (!birthday || !date || birthday.length < 10 || date.length < 10) return null;
+  let n = Number(date.slice(0, 4)) - Number(birthday.slice(0, 4));
+  if (date.slice(5) < birthday.slice(5)) n--;
+  return n >= 0 ? n : null;
 }
 // Where a title is streaming, free, for rent or for sale in one country (TMDB's data, from JustWatch).
 // TMDB answers for every country at once; only the one asked for is kept. Cached for a day, since catalogs change.

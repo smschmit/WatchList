@@ -1,5 +1,5 @@
 // A show on the list: details, pickers, notes, edit dialog, cast.
-import { toNum, el, toast, uniq } from '../util.js';
+import { toNum, el, toast, uniq, localToday } from '../util.js';
 import { state, readOnly, save, canEdit, showById } from '../state.js';
 import { isMovie, fieldOf, isSourced, setField, SOURCED_KEYS } from '../shows.js';
 import { FICTION, TONE, ERA_ORDER } from '../sources.js';
@@ -13,7 +13,9 @@ import { collectionsLine } from './collections.js';
 import { whereToWatch } from '../watch.js';
 import { describeNext, fmtDate, updateFor } from '../facts.js';
 import { pinTitle } from '../pagetitle.js';
-import { chipLink, poster, metaLine, SELECTS, castGrid, tmdbPicker, favLine } from '../ui.js';
+import { chipLink, poster, metaLine, SELECTS, castGrid, tmdbPicker, favLine, statusSelect } from '../ui.js';
+import { titleExtra, wikiBlurb } from '../extra.js';
+import { REC_PREFIX, recommenders } from '../categories.js';
 import { listHash } from '../router.js';
 import { recordView } from '../recent.js';
 
@@ -24,16 +26,16 @@ export function viewShow(r) {
   const wrap = el('div', { class: 'show-page' });
   const images = imagesSection(s);
   const selects = {};
-  const eps = episodesFor(s, { onStatus: () => { if (selects.status) selects.status.value = s.status; } });
-  const watchedBtn = eps ? null : movieWatched(s, () => { if (selects.status) selects.status.value = s.status; });
+  const onStatus = () => { if (selects.status && selects.status.redraw) selects.status.redraw(); if (watchedField) watchedField.draw(); };
+  let watchedField = null;
+  const eps = episodesFor(s, { onStatus });
+  const watchedBtn = eps ? null : movieWatched(s, onStatus);
   const field = (key, label) => {
     const sel = el('select', { disabled: readOnly, onchange: () => {
       if (!canEdit()) return;
-      const unlocked = key === 'status' ? setStatus(s, sel.value) : ((s[key] = sel.value), false);
+      s[key] = sel.value;
       save({ quiet: true });
-      if (unlocked && eps) eps.refresh();
-      if (watchedBtn) watchedBtn.draw();
-      toast(unlocked ? 'Saved · spoilers on' : 'Saved');
+      toast('Saved');
     } },
       SELECTS[key]().map((v) => el('option', { value: v, selected: v === s[key] }, v || '—')));
     selects[key] = sel;
@@ -42,6 +44,13 @@ export function viewShow(r) {
   const notes = el('textarea', { rows: 3, readOnly, placeholder: 'Notes' }, s.notes);
   notes.addEventListener('change', () => { if (!canEdit()) return; s.notes = notes.value; save({ quiet: true }); toast('Saved'); });
 
+  // My status uses the same colored pill and menu as the cards, a size bigger.
+  selects.status = statusSelect(s, { cls: 'big', onChange: (unlocked) => {
+    if (unlocked && eps) eps.refresh();
+    if (watchedBtn) watchedBtn.draw();
+    if (watchedField) watchedField.draw();
+  } });
+  watchedField = watchedOn(s);
   const chips = (cat, list) => el('div', { class: 'chips' }, list.map((v) => chipLink(cat, v)));
   const h1 = el('h1', {}, s.title);
   wrap.append(el('div', { class: 'show-head' },
@@ -50,17 +59,19 @@ export function viewShow(r) {
       h1,
       el('p', { class: 'muted' }, metaLine(s)),
       eps ? eps.upNext : watchedBtn && watchedBtn.box,
-      favLine(s, { cls: '' }),
+      favLine(s, { cls: '', budget: 100 }),
       s.showStatus || s.structure || s.country ? el('p', { class: 'small' },
         [s.showStatus && `Show status: ${s.showStatus}`, s.structure, [s.country, s.languages.join(', ')].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')) : null,
       factsLine(s),
       whereToWatch(s.tmdb, s),
       chips('genre', s.genres), sourcedFields(s), chips('tag', s.tags), collectionsLine(s),
       descriptionBox(s),
-      el('div', { class: 'fields' }, field('status', 'My status'), field('want', 'Want to watch?'), field('recommend', 'Use to recommend'), ratingField(s)),
+      s.tmdb && s.tmdb.id ? titleExtra(s.tmdb, s) : null,
+      el('div', { class: 'fields' }, el('div', { class: 'field' }, 'My status', selects.status), watchedField.box, field('want', 'Want to watch?'), field('recommend', 'Use to recommend'), ratingField(s)),
+      recommendedBy(s),
       el('label', { class: 'field wide' }, 'Notes', notes),
       s.researchNotes ? el('p', { class: 'small muted' }, `Research notes: ${s.researchNotes}`) : null,
-      s.sources.length ? el('p', { class: 'small muted' }, `Source: ${s.sources.join(', ')}`) : null,
+      s.sources.some((x) => !x.startsWith(REC_PREFIX)) ? el('p', { class: 'small muted' }, `Source: ${s.sources.filter((x) => !x.startsWith(REC_PREFIX)).join(', ')}`) : null,
       el('div', { class: 'btn-row edit-only' },
         el('button', { class: 'btn', onclick: () => openEdit(s) }, 'Edit details'),
         s.tmdb && s.tmdb.id ? el('button', { class: 'btn', onclick: (e) => fillBoth(s, e.target) }, 'Fill blanks from TMDB') : null,
@@ -82,9 +93,9 @@ function movieWatched(s, onStatus) {
     box.hidden = !target || s.status === target;
     box.replaceChildren(el('button', { class: 'btn small primary', onclick: () => {
       if (!canEdit()) return;
-      const before = s.status;
+      const before = s.status, beforeAt = s.watchedAt;
       setStatus(s, target); save({ quiet: true }); onStatus(); draw();
-      toast(`${s.title}: ${target}`, { label: 'Undo', run: () => { s.status = before; save({ quiet: true }); onStatus(); draw(); } });
+      toast(`${s.title}: ${target}`, { label: 'Undo', run: () => { s.status = before; s.watchedAt = beforeAt; save({ quiet: true }); onStatus(); draw(); } });
     } }, '✓ Watched it'));
   };
   draw();
@@ -139,15 +150,62 @@ function ratingField(s) {
   draw();
   return el('div', { class: 'field' }, 'My rating', box);
 }
-// TMDB's summary, open by default; collapsible if it gets in the way.
+// TMDB's summary, then Wikipedia's opening paragraph under it (or on its own when TMDB has none). Open by default;
+// collapsible if it gets in the way.
 export function descriptionBox(s) {
   if (!s.tmdb || !s.tmdb.id) return null;
-  const box = el('details', { class: 'description', open: true, hidden: true });
+  const tmdbPart = el('div');
+  const wiki = wikiBlurb(s.tmdb);
+  const box = el('details', { class: 'description', open: true, hidden: true }, el('summary', {}, 'Description'), tmdbPart, wiki);
+  const reveal = () => { box.hidden = !tmdbPart.childNodes.length && wiki.hidden; };
+  new MutationObserver(reveal).observe(wiki, { attributes: true, attributeFilter: ['hidden'] });
   getDetails(s.tmdb).then((d) => {
     if (!d.overview) return;
-    box.append(el('summary', {}, 'Description'), d.tagline ? el('p', { class: 'small muted' }, el('i', {}, d.tagline)) : null, el('p', {}, d.overview));
-    box.hidden = false;
+    tmdbPart.append(d.tagline ? el('p', { class: 'small muted' }, el('i', {}, d.tagline)) : null, el('p', {}, d.overview));
+    reveal();
   }).catch(() => {});
+  return box;
+}
+// When you watched it: a date, set by Finished or Watched it, which you can change or clear.
+function watchedOn(s) {
+  const box = el('div', { class: 'field watched-field' });
+  const draw = () => {
+    if (readOnly) { box.replaceChildren('Watched', el('div', {}, s.watchedAt ? fmtDate(s.watchedAt) : '—')); return; }
+    const input = el('input', { type: 'date', value: s.watchedAt || '', max: localToday(), 'aria-label': 'Date watched', onchange: () => {
+      if (!canEdit()) { input.value = s.watchedAt || ''; return; }
+      s.watchedAt = input.value || null; save({ quiet: true }); toast(s.watchedAt ? `Watched ${fmtDate(s.watchedAt)}` : 'Watched date cleared');
+    } });
+    box.replaceChildren('Watched on', input);
+  };
+  draw();
+  return { box, draw };
+}
+// Who recommended it: names kept in Source as "Recommended by: Anna", so they also browse under Recommended by.
+function recommendedBy(s) {
+  const box = el('div', { class: 'field wide rec-by' });
+  const draw = () => {
+    const names = s.sources.filter((x) => x.startsWith(REC_PREFIX)).map((x) => x.slice(REC_PREFIX.length));
+    if (readOnly && !names.length) { box.hidden = true; return; }
+    const chips = names.map((n) => el('span', { class: 'chip' },
+      el('a', { href: listHash([{ cat: 'recby', value: n }]) }, n),
+      readOnly ? null : el('button', { class: 'x linklike', type: 'button', 'aria-label': `Remove ${n}`, onclick: () => {
+        if (!canEdit()) return;
+        s.sources = s.sources.filter((x) => x !== REC_PREFIX + n); save({ quiet: true }); draw();
+      } }, '×')));
+    const input = el('input', { placeholder: names.length ? 'Add another' : 'Name', list: 'dl-recby', 'aria-label': 'Recommended by' });
+    const add = (e) => {
+      e.preventDefault();
+      const n = input.value.trim().replace(/\s+/g, ' ');
+      if (!n || !canEdit()) return;
+      if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) { s.sources = [...s.sources, REC_PREFIX + n]; save({ quiet: true }); toast(`Recommended by ${n}`); }
+      draw();
+      box.querySelector('input')?.focus();
+    };
+    box.replaceChildren(...['Recommended by', el('div', { class: 'chips' }, chips),
+      readOnly ? null : el('form', { class: 'row', onsubmit: add }, input, el('button', { class: 'btn small', type: 'submit' }, 'Add'),
+        el('datalist', { id: 'dl-recby' }, recommenders().filter((n) => !names.includes(n)).map((n) => el('option', { value: n }))))].filter(Boolean));
+  };
+  draw();
   return box;
 }
 export function deleteShow(s) {

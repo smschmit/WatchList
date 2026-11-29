@@ -10,6 +10,7 @@ import { backdropCard } from '../images.js';
 import { whereToWatch } from '../watch.js';
 import { recordView } from '../recent.js';
 import { pinTitle } from '../pagetitle.js';
+import { titleExtra, wikiBlurb } from '../extra.js';
 
 // ---------- Title page (a TMDB title that may not be on the list yet) ----------
 export function viewTitle(r) {
@@ -61,13 +62,15 @@ export function viewTitle(r) {
     head.replaceChildren(poster(d.poster_path, 'w342', 'poster big'), el('div', { class: 'show-head-body' },
       el('h1', {}, info.title),
       el('p', { class: 'muted' }, metaLine(info)),
-      favLine(t, { cls: '' }),
+      favLine(t, { cls: '', budget: 100 }),
       info.facts || info.country ? el('p', { class: 'small' },
         [info.facts && `TMDB: ${[info.facts.status, describeNext(info.facts)].filter(Boolean).join(', ')}`, [info.country, info.languages.join(', ')].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')) : null,
       info.genres.length ? el('p', { class: 'small' }, info.genres.join(' · ')) : null,
       whereToWatch(t),
       d.tagline ? el('p', { class: 'small muted' }, el('i', {}, d.tagline)) : null,
       d.overview ? el('p', {}, d.overview) : null,
+      wikiBlurb(t),
+      titleExtra(t),
       matchNote || el('p', { class: 'muted small' }, 'Not on your list yet.'),
       el('div', { class: 'btn-row' }, addBtn, seenBtn,
         el('a', { class: 'btn ghost', href: `https://www.themoviedb.org/${t.type}/${t.id}`, target: '_blank', rel: 'noopener' }, 'View on TMDB'))));

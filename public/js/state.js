@@ -40,13 +40,14 @@ export function normShow(s) {
     fiction: ownStr(s.fiction), tone: ownStr(s.tone), setting: ownList(s.setting), era: ownList(s.era),
     sourced: s.sourced || null, // what TMDB and Wikidata said at the last fill (sources.js); never edited by hand
     tagsReviewedAt: s.tagsReviewedAt || null, // last time you saved this show in the Tag Deck
+    watchedAt: /^\d{4}-\d{2}-\d{2}$/.test(s.watchedAt || '') ? s.watchedAt : null, // the day you finished it (set by Finished / Watched it; editable)
     watch: s.watch || null, // where it streamed at the last look (watch.js): { region, at, stream: [names], free: [names], shop: n, news }
     ...pickExtra(s, SHOW_KEYS),
   };
 }
 export const SHOW_KEYS = ['id', 'title', 'format', 'year', 'endYear', 'seasons', 'episodes', 'epLength', 'showStatus', 'genres',
   'structure', 'country', 'languages', 'tags', 'network', 'confidence', 'researchNotes', 'status', 'want', 'recommend',
-  'sources', 'notes', 'rating', 'tmdb', 'facts', 'factsAck', 'fiction', 'tone', 'setting', 'era', 'sourced', 'tagsReviewedAt', 'spoilers', 'watch'];
+  'sources', 'notes', 'rating', 'tmdb', 'facts', 'factsAck', 'fiction', 'tone', 'setting', 'era', 'sourced', 'tagsReviewedAt', 'spoilers', 'watch', 'watchedAt'];
 const ownStr = (v) => (v == null ? null : String(v));
 const ownList = (v) => (v == null ? null : arr(v));
 export function normActor(a) {

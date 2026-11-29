@@ -48,5 +48,7 @@ export function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 export const today = () => new Date().toISOString().slice(0, 10);
+// Today's date where you are (today() is UTC, which is already tomorrow on a US evening). For watched dates.
+export const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export function uniq(a) { return [...new Set(a.filter((x) => x != null))]; }
