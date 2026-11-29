@@ -91,32 +91,48 @@ export function viewStatuses() {
 }
 
 // Drag a row by its handle with mouse or touch. Rows move live; on release onDrop(newIndex) runs if it moved.
+// The dragged row itself never leaves the DOM (its neighbours move around it), since moving it would drop the
+// pointer capture and end the drag after one step. Move and release are watched on the window for the same reason.
 function dragWith(handle, row, ol, onDrop) {
-  let start = null;
-  handle.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    handle.setPointerCapture(e.pointerId);
-    start = { y: e.clientY, from: [...ol.children].indexOf(row) };
-    row.classList.add('dragging');
-  });
-  handle.addEventListener('pointermove', (e) => {
-    if (!start) return;
-    // Near the top or bottom of the screen, scroll to reach rows out of view.
-    if (e.clientY < 60) scrollBy(0, -12); else if (e.clientY > innerHeight - 60) scrollBy(0, 12);
-    const prev = row.previousElementSibling, next = row.nextElementSibling;
-    if (prev && e.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) ol.insertBefore(row, prev);
-    else if (next && e.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) ol.insertBefore(next, row);
-  });
+  let start = null, lastY = 0, raf = 0;
+  const reorder = () => {
+    for (;;) {
+      const prev = row.previousElementSibling, next = row.nextElementSibling;
+      if (prev && lastY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) ol.insertBefore(prev, row.nextElementSibling);
+      else if (next && lastY > next.getBoundingClientRect().top + next.offsetHeight / 2) ol.insertBefore(next, row);
+      else break;
+    }
+  };
+  // Near the top or bottom of the screen, keep scrolling (even with the finger held still) to reach rows out of view.
+  const tick = () => {
+    const step = lastY < 60 ? -12 : lastY > innerHeight - 60 ? 12 : 0;
+    if (step) { scrollBy(0, step); reorder(); }
+    raf = requestAnimationFrame(tick);
+  };
+  const move = (e) => { if (!start) return; lastY = e.clientY; reorder(); };
   const end = () => {
     if (!start) return;
     const from = start.from, to = [...ol.children].indexOf(row);
     start = null;
+    cancelAnimationFrame(raf);
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
     row.classList.remove('dragging');
     if (to !== from) onDrop(to);
   };
-  handle.addEventListener('pointerup', end);
-  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try { handle.setPointerCapture(e.pointerId); } catch { /* capture is a nicety; window listeners do the work */ }
+    start = { from: [...ol.children].indexOf(row) };
+    lastY = e.clientY;
+    row.classList.add('dragging');
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    raf = requestAnimationFrame(tick);
+  });
 }
 
 // A small grid of colors under the dot. Picking one, tapping outside or Escape closes it.

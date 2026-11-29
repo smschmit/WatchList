@@ -9,15 +9,15 @@ import { kvGet, kvSet, cacheSummary, idbError } from '../idb.js';
 import { clearTmdbCache } from '../tmdb.js';
 import { clearAlsoStore } from '../alsoin.js';
 
-// What each localStorage key is. Since v0.8.4 only small settings live there; the old big keys are listed in case
+// What each localStorage key is. Since v0.8.5 only small settings live there; the old big keys are listed in case
 // a device still has them (the one-time copy failed, or this browser can't use IndexedDB).
 const LS_KEYS = {
-  [STATE_KEY]: 'Your list (old place, before v0.8.4)',
-  'watchlist:base': 'Last synced marker (old, before v0.8.4)',
-  'watchlist:base:at': 'Last synced time (old, before v0.8.4)',
-  'watchlist:view': 'Copy of a shared list (old, before v0.8.4)',
-  'watchlist:tmdb-cache': 'TMDB answers cache (old, before v0.8.4)',
-  'watchlist:alsoin': '"Also in" credits (old, before v0.8.4)',
+  [STATE_KEY]: 'Your list (old place, before v0.8.5)',
+  'watchlist:base': 'Last synced marker (old, before v0.8.5)',
+  'watchlist:base:at': 'Last synced time (old, before v0.8.5)',
+  'watchlist:view': 'Copy of a shared list (old, before v0.8.5)',
+  'watchlist:tmdb-cache': 'TMDB answers cache (old, before v0.8.5)',
+  'watchlist:alsoin': '"Also in" credits (old, before v0.8.5)',
   'watchlist:recent': 'Recently viewed',
   'watchlist:review': 'Link review queue',
   [STORAGE_LOG_KEY]: 'This storage log',

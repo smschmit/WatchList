@@ -3,7 +3,7 @@
 import { arr, toNum, newId, toast, storeSet, logStorage, TMDB_CACHE_KEY } from './util.js';
 import { idbOpen, kvGet, kvSet, kvSetMany, cacheWrite } from './idb.js';
 
-export const STATE_KEY = 'watchlist:state'; // localStorage key used before v0.8.4 (and when IndexedDB can't be used)
+export const STATE_KEY = 'watchlist:state'; // localStorage key used before v0.8.5 (and when IndexedDB can't be used)
 
 export let state; // set by main.js at startup
 export let readOnly = false;
@@ -66,7 +66,7 @@ export function normalizeState(s) {
   s = s || {};
   return { ...s, version: 1, shows: arr(s.shows).map(normShow), actors: arr(s.actors).map(normActor) };
 }
-// Load the list from the device. The first time v0.8.4+ runs, it copies what localStorage holds into IndexedDB,
+// Load the list from the device. The first time v0.8.5+ runs, it copies what localStorage holds into IndexedDB,
 // reads it back to check, and only then removes the old keys; if anything fails it keeps using localStorage.
 export async function loadState() {
   const db = await idbOpen();
@@ -86,7 +86,7 @@ function readLegacy() { try { return JSON.parse(localStorage.getItem(STATE_KEY) 
 
 // Legacy keys and what they become.
 const LEGACY = { base: 'watchlist:base', baseAt: 'watchlist:base:at', view: 'watchlist:view', alsoin: 'watchlist:alsoin', probe: 'watchlist:storage-probe' };
-// Same fingerprint cloud.js used before v0.8.4 for its "last synced" marker.
+// Same fingerprint cloud.js used before v0.8.5 for its "last synced" marker.
 function fingerprint(str) {
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
