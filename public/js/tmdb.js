@@ -1,46 +1,31 @@
 // TMDB lookups through the Netlify function in netlify/functions/tmdb.mjs, and turning TMDB data into the list's columns.
 import { factsFromDetails, initialLabel } from './facts.js';
 import { regionName, langName } from './sources.js';
-import { TMDB_CACHE_KEY, logStorage } from './util.js';
-
-export const CACHE_KEY = TMDB_CACHE_KEY;
-// Keep the saved cache under ~1 MB so it can't crowd out the list itself (all of localStorage is ~5 MB).
-const CACHE_MAX_CHARS = 500_000;
-
-export const cfg = window.WATCHLIST_CONFIG || {};
+import { cacheRead, cacheWrite, cacheDelete, cacheTrim, cacheClear } from './idb.js';
 
 // ---------- TMDB ----------
-// Responses are cached on this device (not synced) so pages open fast and work offline.
+// Responses are cached on this device (IndexedDB, one record each; not synced) so pages open fast and work offline.
+// Before v0.8.4 they shared localStorage's ~5 MB with the list and were capped at ~1 MB; now only their number is capped.
+const CACHE_MAX = 1500;
+let setsSinceTrim = 0;
+export const cfg = window.WATCHLIST_CONFIG || {};
+
 export const memCache = new Map();
 // maxAge: how long a saved answer stays good (default 7 days). The in-memory copy lasts until the page reloads.
-export function cacheGet(key, maxAge = 7 * 864e5) {
+export async function cacheGet(key, maxAge = 7 * 864e5) {
   const mem = memCache.get(key);
   if (mem && Date.now() - mem.t < maxAge) return mem.v;
-  try {
-    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
-    const hit = all[key];
-    if (hit && Date.now() - hit.t < maxAge) { memCache.set(key, hit); return hit.v; }
-  } catch {}
+  const hit = await cacheRead(key);
+  if (hit && Date.now() - hit.t < maxAge) { memCache.set(key, { t: hit.t, v: hit.v }); return hit.v; }
   return undefined;
 }
 export function cacheSet(key, v) {
-  memCache.set(key, { t: Date.now(), v });
-  try {
-    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
-    all[key] = { t: Date.now(), v };
-    const keys = Object.keys(all);
-    if (keys.length > 120) keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - 120).forEach((k) => delete all[k]);
-    let json = JSON.stringify(all);
-    if (json.length > CACHE_MAX_CHARS) {
-      // Drop the oldest answers until it fits.
-      const sizes = Object.keys(all).sort((a, b) => all[a].t - all[b].t).map((k) => [k, JSON.stringify(all[k]).length]);
-      let total = json.length;
-      for (const [k, n] of sizes) { if (total <= CACHE_MAX_CHARS) break; delete all[k]; total -= n; }
-      json = JSON.stringify(all);
-    }
-    try { localStorage.setItem(CACHE_KEY, json); } catch (e) { logStorage({ key: CACHE_KEY, chars: json.length, error: e.name || String(e), retry: 'not retried (cache only)' }); }
-  } catch {}
+  const t = Date.now();
+  memCache.set(key, { t, v });
+  cacheWrite([{ k: key, t, v }]).then(() => { if (++setsSinceTrim >= 50) { setsSinceTrim = 0; cacheTrim(CACHE_MAX); } });
 }
+// Forget every saved answer (Storage diagnostics → Clear).
+export async function clearTmdbCache() { memCache.clear(); return cacheClear(); }
 export async function tmdb(path, params = {}) {
   const qs = new URLSearchParams(params);
   let res;
@@ -63,13 +48,10 @@ export async function tmdb(path, params = {}) {
 // Forget one saved answer, so the next lookup asks TMDB again.
 export function uncache(key) {
   memCache.delete(key);
-  try {
-    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
-    if (key in all) { delete all[key]; localStorage.setItem(CACHE_KEY, JSON.stringify(all)); }
-  } catch {}
+  return cacheDelete(key);
 }
 export async function cached(key, fn, maxAge) {
-  const hit = cacheGet(key, maxAge);
+  const hit = await cacheGet(key, maxAge);
   if (hit !== undefined) return hit;
   const v = await fn();
   cacheSet(key, v);
@@ -96,8 +78,8 @@ const GENRES = { 28: ['Action'], 12: ['Adventure'], 16: ['Animation'], 35: ['Com
 export const genreNames = (ids) => [...new Set((ids || []).flatMap((id) => GENRES[id] || []))];
 // Key bumped (person2: billing order and vote counts; person3: genres and rating; person4: birthday and full dates, for ages)
 // so older cached copies aren't used.
-export function getPerson(pid, { fresh = false } = {}) {
-  if (fresh) uncache(`person4:${pid}`);
+export async function getPerson(pid, { fresh = false } = {}) {
+  if (fresh) await uncache(`person4:${pid}`);
   return cached(`person4:${pid}`, async () => {
     const [p, c] = await Promise.all([tmdb(`/person/${pid}`), tmdb(`/person/${pid}/combined_credits`)]);
     const seen = new Map();

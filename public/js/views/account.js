@@ -1,6 +1,6 @@
 // Account, backup, import and export.
-import { el, toast, download, today, storageUsed, storageLog } from '../util.js';
-import { state, setState, normalizeState, save, canEdit } from '../state.js';
+import { el, toast, download, today, storageLog } from '../util.js';
+import { state, setState, normalizeState, save, canEdit, storageMode } from '../state.js';
 import { totalHours, fieldOf } from '../shows.js';
 import { favNamesFor, SORTS, recByOf } from '../categories.js';
 import { render } from '../router.js';
@@ -69,11 +69,14 @@ export function importFile(file) {
 }
 // Short storage summary; the diagnostics live on their own page (views/storage.js).
 function storageSection() {
-  const used = storageUsed();
-  return el('div', {}, el('h2', {}, 'Storage on this device'),
-    el('p', { class: `small ${used > 7e6 ? 'error' : ''}` }, `The app keeps about ${(used / 1048576).toFixed(2)} MB here (counted at 2 bytes a character; browsers allow about 5 MB of local storage). `,
-      storageLog.length ? `${storageLog.length} failed save${storageLog.length === 1 ? '' : 's'} logged.` : ''),
-    el('a', { class: 'btn', href: '#/storage' }, 'Storage diagnostics'));
+  const line = el('p', { class: `small ${storageMode === 'idb' ? '' : 'error'}` }, storageMode === 'idb'
+    ? 'Your list is kept in this browser\'s database (IndexedDB). '
+    : 'This browser couldn\'t open its database, so the list is kept in local storage (about 5 MB). ',
+    storageLog.length ? `${storageLog.length} failed save${storageLog.length === 1 ? '' : 's'} logged.` : '');
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then((e) => { line.prepend(`About ${((e.usage || 0) / 1048576).toFixed(1)} MB used of ${((e.quota || 0) / 1048576).toFixed(0)} MB the browser allows. `); }).catch(() => {});
+  }
+  return el('div', {}, el('h2', {}, 'Storage on this device'), line, el('a', { class: 'btn', href: '#/storage' }, 'Storage diagnostics'));
 }
 export function viewAccount() {
   const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; } });

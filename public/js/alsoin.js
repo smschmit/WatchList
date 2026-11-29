@@ -1,13 +1,13 @@
 // "Also in" on a cast list: for each actor, the other titles of theirs you've seen (or that are famous).
 // Needs each actor's combined credits, one TMDB call per actor, so they load only once the cast is on screen,
-// a few at a time, and a compact copy is kept on this device in its own key so it can't crowd out the TMDB cache.
-import { el, storeSet } from './util.js';
+// a few at a time, and a compact copy is kept on this device (IndexedDB 'alsoin' record, loaded once per visit).
+import { el } from './util.js';
+import { kvGet, kvSet } from './idb.js';
 import { listShowFor } from './state.js';
 import { seenStatusNames } from './categories.js';
 import { tmdb, memCache, SKIP_GENRES, isMajorRole } from './tmdb.js';
 
-const STORE_KEY = 'watchlist:alsoin';
-const STORE_MAX_CHARS = 300_000;
+const STORE_MAX_ACTORS = 600; // oldest dropped past this; the whole store is saved as one record, so keep it to a few MB
 const MAX_AGE = 14 * 864e5;
 const PARALLEL = 4;
 const SHOWN = 3; // seen titles per actor before "+N more"
@@ -35,23 +35,21 @@ function saveFilter(v) { try { localStorage.setItem(FILTER_KEY, v); } catch {} }
 // ---------- Credits, compact ----------
 // Each credit: [type, id, episodes, order, votes, year, title]. Title is kept only for famous ones,
 // since titles on your list come from the list itself.
-let store = null;
+let store = null; // { [pid]: { t, c } }
+let storeLoad = null;
 function readStore() {
-  if (store) return store;
-  try { store = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch { store = {}; }
-  return store;
+  if (store) return Promise.resolve(store);
+  if (!storeLoad) storeLoad = kvGet('alsoin').then((v) => { store = v && typeof v === 'object' ? v : {}; return store; });
+  return storeLoad;
 }
-function writeStore() {
-  const all = readStore();
-  let json = JSON.stringify(all);
-  if (json.length > STORE_MAX_CHARS) {
-    const keys = Object.keys(all).sort((a, b) => all[a].t - all[b].t);
-    let total = json.length;
-    for (const k of keys) { if (total <= STORE_MAX_CHARS * 0.8) break; total -= JSON.stringify(all[k]).length; delete all[k]; }
-    json = JSON.stringify(all);
-  }
-  storeSet(STORE_KEY, json, [STORE_KEY]);
+async function writeStore() {
+  const all = await readStore();
+  const keys = Object.keys(all);
+  if (keys.length > STORE_MAX_ACTORS) keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - STORE_MAX_ACTORS).forEach((k) => delete all[k]);
+  kvSet('alsoin', all, '"Also in" credits');
 }
+// Storage diagnostics → Clear.
+export function clearAlsoStore() { store = {}; storeLoad = null; return kvSet('alsoin', undefined); }
 const expand = ([type, id, episodes, order, voteCount, year, title]) =>
   ({ type: type ? 'tv' : 'movie', id, episodes, order, voteCount, year, title });
 function compact(credits) {
@@ -60,12 +58,12 @@ function compact(credits) {
 }
 
 const inflight = new Map();
-export function creditsFor(pid) {
-  const hit = readStore()[pid];
-  if (hit && Date.now() - hit.t < MAX_AGE) return Promise.resolve(hit.c.map(expand));
+export async function creditsFor(pid) {
+  const hit = (await readStore())[pid];
+  if (hit && Date.now() - hit.t < MAX_AGE) return hit.c.map(expand);
   // An actor page opened this session already has the full credits.
   const full = memCache.get(`person4:${pid}`);
-  if (full) return Promise.resolve(remember(pid, compact(full.v.credits)));
+  if (full) return remember(pid, compact(full.v.credits));
   if (inflight.has(pid)) return inflight.get(pid);
   const job = tmdb(`/person/${pid}/combined_credits`).then((d) => {
     const seen = new Map();
@@ -87,7 +85,7 @@ export function creditsFor(pid) {
   return job;
 }
 function remember(pid, c) {
-  readStore()[pid] = { t: Date.now(), c };
+  (store || (store = {}))[pid] = { t: Date.now(), c };
   clearTimeout(remember.timer);
   remember.timer = setTimeout(writeStore, 500); // one write after a batch, not one per actor
   return c.map(expand);

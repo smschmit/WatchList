@@ -82,6 +82,16 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] v0.8.3 on your phone: on Status options, toggle Spoilers on several statuses quickly. No "This device's storage is full" message, and Account → Storage on this device still shows `base` at a few bytes.
 - [ ] v0.8.3 Account → Storage diagnostics on your phone: tap **Measure free space** (takes a second or two), check the Checks list is all ✓, and **Download report** to compare with your laptop.
 
+## v0.8.4: storage moved to IndexedDB
+
+- [ ] Before Netlify deploys v0.8.4: open the app on every device and let it say "Synced".
+- [ ] After: open the app on your phone and laptop. The list appears as usual (a brief "Loading your list…" is normal).
+- [ ] Account → **Storage diagnostics** on each: "Moved from local storage on …" with the list's size, and the Checks all ✓.
+- [ ] Edit a show, close the app straight away, reopen: the edit is there.
+- [ ] Delete a test show, reload at once (before "Synced"), wait for it to sync: the show stays deleted on both devices.
+- [ ] Turn on airplane mode and reopen the app: the list and recently opened show pages still load.
+- [ ] iPhone: leave the app in the background for a while, come back and edit something: no "Could not save on this device" message.
+
 ## Live site only
 
 - [ ] Suggestions work on the live site. They need the updated TMDB proxy (`/recommendations`), which only exists after the Netlify deploy; a "Lookup not allowed" error means the deploy hasn't happened.
