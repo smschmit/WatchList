@@ -6,7 +6,7 @@ import { FICTION, TONE, ERA_ORDER } from '../sources.js';
 import { fillOne } from '../fill.js';
 import { stars } from '../categories.js';
 import { getDetails } from '../tmdb.js';
-import { linkShow, fillFromTmdb, checkFacts, setStatus } from '../library.js';
+import { linkShow, fillFromTmdb, checkFacts, setStatus, seenStatus } from '../library.js';
 import { imagesSection } from '../images.js';
 import { episodesFor } from '../episodes.js';
 import { collectionsLine } from './collections.js';
@@ -25,12 +25,14 @@ export function viewShow(r) {
   const images = imagesSection(s);
   const selects = {};
   const eps = episodesFor(s, { onStatus: () => { if (selects.status) selects.status.value = s.status; } });
+  const watchedBtn = eps ? null : movieWatched(s, () => { if (selects.status) selects.status.value = s.status; });
   const field = (key, label) => {
     const sel = el('select', { disabled: readOnly, onchange: () => {
       if (!canEdit()) return;
       const unlocked = key === 'status' ? setStatus(s, sel.value) : ((s[key] = sel.value), false);
       save({ quiet: true });
       if (unlocked && eps) eps.refresh();
+      if (watchedBtn) watchedBtn.draw();
       toast(unlocked ? 'Saved · spoilers on' : 'Saved');
     } },
       SELECTS[key]().map((v) => el('option', { value: v, selected: v === s[key] }, v || '—')));
@@ -47,7 +49,7 @@ export function viewShow(r) {
     el('div', { class: 'show-head-body' },
       h1,
       el('p', { class: 'muted' }, metaLine(s)),
-      eps ? eps.upNext : null,
+      eps ? eps.upNext : watchedBtn && watchedBtn.box,
       favLine(s, { cls: '' }),
       s.showStatus || s.structure || s.country ? el('p', { class: 'small' },
         [s.showStatus && `Show status: ${s.showStatus}`, s.structure, [s.country, s.languages.join(', ')].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')) : null,
@@ -70,6 +72,23 @@ export function viewShow(r) {
   wrap.append(castSection(s));
   pinTitle(h1);
   return wrap;
+}
+// Movies have no episode tracker, so they get a one-tap "Watched it" that sets the status to Finished (or its stand-in).
+function movieWatched(s, onStatus) {
+  if (!isMovie(s) || readOnly) return null;
+  const box = el('div', { class: 'up-next' });
+  const draw = () => {
+    const target = seenStatus();
+    box.hidden = !target || s.status === target;
+    box.replaceChildren(el('button', { class: 'btn small primary', onclick: () => {
+      if (!canEdit()) return;
+      const before = s.status;
+      setStatus(s, target); save({ quiet: true }); onStatus(); draw();
+      toast(`${s.title}: ${target}`, { label: 'Undo', run: () => { s.status = before; save({ quiet: true }); onStatus(); draw(); } });
+    } }, '✓ Watched it'));
+  };
+  draw();
+  return { box, draw };
 }
 // What TMDB said at the last check, kept apart from your own show status label above it.
 function factsLine(s) {
