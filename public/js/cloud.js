@@ -8,7 +8,7 @@
 // Viewer: someone the owner shared with by email. They see the owner's list read-only.
 
 import { el, toast, storeSet, storageUsed } from './util.js';
-import { state, setState, setReadOnly, normalizeState, loadState, writeLocal, localSaveOk } from './state.js';
+import { state, setState, setReadOnly, normalizeState, loadState, writeLocal, localSaveOk, STATE_KEY, setFreeable } from './state.js';
 import { render } from './router.js';
 import { RECENT_KEY } from './recent.js';
 
@@ -101,16 +101,51 @@ const plain = (s) => JSON.parse(JSON.stringify(s));
 // device copy can't be saved. If it can't, storageFull makes that visible instead of failing silently.
 let memBase = null; // { v, at }
 let storageFull = false;
-const readBase = () => { if (memBase) return memBase.v; try { return JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch { return null; } };
+// Right after a sync the last synced copy is usually identical to the list, so instead of a second full copy
+// (which doubled the space used and filled phones) the device stores a marker with a fingerprint of the list.
+// If the list has changed since (edits not synced before a reload), the fingerprint no longer matches and
+// the copy counts as unknown: the next merge then keeps this device's edits rather than trusting a wrong copy.
+const SAME = '=state:';
+function fingerprint(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `${str.length}:${(h >>> 0).toString(36)}`;
+}
+const getItem = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+function readBase() {
+  if (memBase) return memBase.v;
+  try {
+    const raw = getItem(BASE_KEY);
+    if (raw && raw.startsWith(SAME)) {
+      const cur = getItem(STATE_KEY);
+      return cur && fingerprint(cur) === raw.slice(SAME.length) ? JSON.parse(cur) : null;
+    }
+    return JSON.parse(raw || 'null');
+  } catch { return null; }
+}
 const readBaseAt = () => { if (memBase) return memBase.at; try { return Number(localStorage.getItem(BASE_KEY + ':at') || 0); } catch { return 0; } };
 function writeBase(v, at) {
   memBase = { v, at: at || 0 };
+  const str = JSON.stringify(v);
+  const value = getItem(STATE_KEY) === str ? SAME + fingerprint(str) : str;
   // The viewer copy is only used when viewing someone else's list, so the owner can give its space up.
-  const ok = storeSet(BASE_KEY, JSON.stringify(v), [VIEW_KEY]) && storeSet(BASE_KEY + ':at', String(at || 0));
+  const ok = storeSet(BASE_KEY, value, [VIEW_KEY]) && storeSet(BASE_KEY + ':at', String(at || 0));
   if (!ok && !storageFull) toast("This device's storage is full. Your list is synced, but keep this page open until it's fixed.");
   storageFull = !ok;
   return ok;
 }
+// If the list itself doesn't fit, give up a full last-synced copy first (kept in memory for this visit).
+setFreeable(() => {
+  const raw = getItem(BASE_KEY);
+  if (!raw || raw.startsWith(SAME)) return [];
+  if (!memBase) memBase = { v: readBase(), at: readBaseAt() };
+  return [BASE_KEY, VIEW_KEY];
+});
+// Devices still holding a full copy from before: swap it for the marker when it matches the list.
+(function shrinkBase() {
+  const raw = getItem(BASE_KEY), cur = getItem(STATE_KEY);
+  if (raw && cur && !raw.startsWith(SAME) && raw === cur) storeSet(BASE_KEY, SAME + fingerprint(cur));
+})();
 
 const errText = (e) => (e && (e.message || e.error_description || e.hint)) || String(e);
 

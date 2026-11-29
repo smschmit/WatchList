@@ -78,6 +78,7 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] **Update Google Sheet**: the "Watch list (app)" tab gains Progress, On My Services and Spoilers columns at the end.
 - [ ] Download CSV: same columns.
 - [ ] Account → **Storage on this device** on your phone and laptop: note the total and the TMDB-derived share (decides step 4 of the storage plan in TODO.md). Anything over ~3 MB means the IndexedDB move should come sooner.
+- [ ] After v0.8.1 and one sync, the same table should show `base` at a few bytes instead of the list's size, and "⚠ Storage full" should be gone.
 
 ## Live site only
 

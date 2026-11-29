@@ -10,6 +10,10 @@ export let localSaveOk = true; // whether the last save to this device worked
 // Other modules read `state` and `readOnly` directly (live bindings) and change them only through these.
 export function setState(s) { state = s; }
 export function setReadOnly(v) { readOnly = v; }
+// Keys that may be given up when the list doesn't fit on the device. cloud.js registers the "last synced" copy
+// here (after keeping it in memory), since the list matters more than that copy.
+let freeable = () => [];
+export function setFreeable(fn) { freeable = fn; }
 let renderer = () => {};
 export function setRenderer(fn) { renderer = fn; }
 
@@ -63,7 +67,8 @@ export function loadState() {
   try { return normalizeState(JSON.parse(localStorage.getItem(STATE_KEY) || 'null')); } catch { return normalizeState(null); }
 }
 export function writeLocal() {
-  const ok = storeSet(STATE_KEY, JSON.stringify(state));
+  const str = JSON.stringify(state);
+  const ok = storeSet(STATE_KEY, str) || storeSet(STATE_KEY, str, freeable());
   localSaveOk = ok;
   if (!ok) toast('Could not save on this device: storage is full.');
   return ok;
