@@ -37,6 +37,24 @@ version number the app should now show once Netlify has deployed `main`:
   session's own branch (never `NextVersion` or `main`). Reply with the branch name and a one-line note
   on where things stand so a later session can resume.
 
+## Brainstorm sessions
+
+A session starts either with clear instructions or with a brain dump. For a brain dump, funnel the
+conversation toward decisions instead of building.
+
+- **start**: read `TODO.md` (latest `main`), show the open items in 5–10 lines, and ask whether this
+  session is instructions or a brain dump.
+- **brainstorm**: collect and sort what the user says, answer questions against the actual code, and push
+  back where something is a bad idea. Don't write code. Keep a running list, each item marked
+  **Decide now**, **Needs info** or **Table it**.
+- **easy list**: from the brainstorm, list what could be built quickly now (one line each, with rough size)
+  so the user can approve a set for the next version.
+- **decide**: walk through the remaining items one at a time; the user picks do it / park in Brainstorm / drop.
+- **wrap**: write everything not being built now into `TODO.md` (decisions and context included, under the
+  section each fits, new ideas under Brainstorm), then commit and push.
+
+Don't write a brain dump into `TODO.md` until the user says so (usually at **wrap**).
+
 ## Instructions for the user
 
 - Whenever you give the user steps to follow, include the direct URL wherever one exists (e.g. the
