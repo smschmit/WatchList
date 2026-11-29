@@ -51,6 +51,7 @@ Pull more images from TMDB, which the app already uses, without spoiling unwatch
 
 - A "Spoilers on" filter in the browse view.
 - Extra actor headshots from `/person/{id}/images`.
+- ~~More images per title.~~ Built (v0.8.2): **More images** loads every backdrop, poster and logo (English or no text), 24 at a time, kept in memory only.
 - ~~Track a current episode per show and unlock stills up to that point.~~ Built with Episodes (v0.8.0).
 
 Other image sources if TMDB falls short: TVmaze (free, no key, character photos, CC BY-SA attribution) and Fanart.tv (free key, logos and art).
@@ -169,7 +170,7 @@ Logging a movie you've already watched takes two steps today: **+ Add** (lands a
 
 - [x] **Label:** "✓ Seen it".
 - [x] **TV shows too:** both.
-- [ ] **Remember when you watched it?** There's no watched-date field today. Out of scope unless you want one; it would be a new show field and a CSV/sheet column.
+- [x] **Remember when you watched it?** Built (v0.8.2): **Watched on** date on the show page, set by Finished / Watched it (not by Seen it), editable, in CSV and sheet export. Episodes record the day you tick them.
 - [ ] **Long-press / second option for Dropped or Some?** Probably not; keeps it one button.
 
 ## Actor page: "Seen" and "Plan to see" buttons
@@ -259,6 +260,25 @@ Don't reuse the one-document design: images can't live in the JSON, the note cou
 ## Brainstorm
 
 Loose ideas, not planned or decided.
+
+### From the Nov 29 brain dump
+
+Built in v0.8.2: fixed-width status pills and the colored pill menu on phones; the ♥ actor line capped at about two lines; Extra details (folded) with actor ages on actor pages; More images; Wikipedia summaries; watched dates (title and episode); Recommended by; compact Status options with touch drag, 23 colors and text import/export; brainstorm shorthand in `CLAUDE.md`.
+
+Still open:
+
+- [ ] **Status flowchart.** Each status lists its 2–4 likely next steps; tapping a pill offers those first, with "Other…" for the full menu. Needs your flowchart first (which status leads where). Could ride on the text import format (e.g. `Watching | green | next: Finished, Paused, Dropped`).
+- [ ] **Updates: default action and swipe.** Each card arrives with its suggested action chosen; swipe right to accept, left to skip, tap to change (Tag Deck style). Don't ask which to do.
+- [ ] **Auto-move to Ready.** When Updates finds a new release for a Waiting title, set Now It's Ready itself and list it with Undo (maybe a setting). Pairs with the flowchart.
+- [ ] **Swipe-to-verify home page.** Cards asking "did you actually watch this?", aimed at titles imported from Netflix that you clicked once and abandoned. The full Netflix data export (ViewingActivity.csv) has a Duration per view, so short single views can be flagged and shown first; the simple viewing-activity CSV only has dates. Depends on the Netflix import (see Importing history under Seasons).
+- [ ] **Typed filters.** A text box like "unwatched 90s crime with Kathryn Hahn": words matched to statuses, genres, tags, actors, decades, years and "not", shown as filter chips with unrecognized words flagged. No LLM call.
+- [ ] **Bookshelf view.** Browse by status as shelves of spines, one shelf per flowchart step, swiping between them. Bigger build; after the flowchart.
+- [ ] **Meta statuses.** Visible groups over statuses (e.g. Seen / Plan to see / Active / Done). The app already has hidden ones (Seen, Plan to see on actor pages). Decide whether you want them in menus or browse.
+- [ ] **Franchise and spinoff links.** Movies: TMDB collections ("Part of the Toy Story collection", needs `/collection/{id}` in the proxy). TV and TV↔movie: Wikidata "spin-off of" / "based on" / "followed by", patchy coverage. Show as a Related line on the page.
+- [ ] **"Seen" only for episodes you've watched.** On cast lists and the actor page, count a TV title as seen only if your progress covers an episode that actor was in. Needs the actor's episode list per show (one TMDB call per actor per show).
+- [ ] **Ages on cast lists.** Built on actor pages only; cast lists would need one person lookup per actor (up to 40 a page). Maybe only while Extra details is open, top 10 billed.
+- [ ] **Import other settings from text.** Statuses import as text now (Status options → Import or export as text). Extend to region, My services, collections, maybe the flowchart.
+- [ ] **What else goes in Extra details?** Ideas: director and writers (movie credits crew), certification (rating), keywords, awards (Wikidata).
 
 - ~~**Shorter hearted-actor lists on long-running shows.**~~ Built (v0.8.0): past 5 names, one-episode favorites go behind "+N more". Needs each actor's credits refreshed once (opening their page does it) to know episode counts.
 
