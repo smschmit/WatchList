@@ -15,6 +15,7 @@ import { describeNext, fmtDate, updateFor } from '../facts.js';
 import { pinTitle } from '../pagetitle.js';
 import { chipLink, poster, metaLine, SELECTS, castGrid, tmdbPicker, favLine, statusSelect } from '../ui.js';
 import { titleExtra, wikiBlurb } from '../extra.js';
+import { franchiseLine } from '../franchise.js';
 import { REC_PREFIX, recommenders } from '../categories.js';
 import { listHash } from '../router.js';
 import { recordView } from '../recent.js';
@@ -64,7 +65,7 @@ export function viewShow(r) {
         [s.showStatus && `Show status: ${s.showStatus}`, s.structure, [s.country, s.languages.join(', ')].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')) : null,
       factsLine(s),
       whereToWatch(s.tmdb, s),
-      chips('genre', s.genres), sourcedFields(s), chips('tag', s.tags), collectionsLine(s),
+      chips('genre', s.genres), sourcedFields(s), chips('tag', s.tags), collectionsLine(s), franchiseLine(s.tmdb),
       descriptionBox(s),
       s.tmdb && s.tmdb.id ? titleExtra(s.tmdb, s) : null,
       el('div', { class: 'fields' }, el('div', { class: 'field' }, 'My status', selects.status), watchedField.box, field('want', 'Want to watch?'), field('recommend', 'Use to recommend'), ratingField(s)),

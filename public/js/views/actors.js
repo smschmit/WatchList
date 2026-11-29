@@ -1,7 +1,7 @@
 // One actor's page, and the favorite actors page.
 import { el, toast, today, norm, localToday } from '../util.js';
 import { state, readOnly, save, canEdit, actorByTmdb, listShowFor } from '../state.js';
-import { favNamesFor, statusNames, seenStatusNames } from '../categories.js';
+import { favNamesFor, statusNames, presetStatuses } from '../categories.js';
 import { go, listHash, recall, remember, restoreScroll, syncLastHash } from '../router.js';
 import { getPerson, roleTier, knownScore, searchPeoplePage, ageOn } from '../tmdb.js';
 import { extraSection, extraOpen } from '../extra.js';
@@ -25,13 +25,7 @@ const GROUPS = [
   { key: 'decade', label: 'Decade', values: (c) => [c.year ? `${Math.floor(c.year / 10) * 10}s` : 'No year'],
     order: (totals) => [...totals.keys()].filter((v) => v !== 'No year').sort().reverse() },
 ];
-// One-tap presets for the My list group. Seen: see seenStatusNames. Plan to see: the statuses that mean you mean to watch it.
-const PLAN = ['Want to Watch', 'Restart Planned', "Waiting on Release and Now It's Ready"];
-export function presetStatuses(key) {
-  const names = statusNames();
-  const want = key === 'seen' ? seenStatusNames() : PLAN;
-  return want.filter((n) => names.includes(n));
-}
+// One-tap presets for the My list group: presetStatuses in categories.js.
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 const blankFilters = () => ({ ...Object.fromEntries(GROUPS.map((g) => [g.key, []])), appearances: false });
 function tally(credits, g) {

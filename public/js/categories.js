@@ -46,6 +46,13 @@ export const spoilerStatusNames = () => statusList().filter((x) => x.spoilers).m
 // "Seen": statuses that turn spoilers on (Finished, Rewatching, Dropped unless changed in Status options) plus Watching
 // and Some. Shared by the actor page's Seen preset and "Also in" on cast lists.
 export const seenStatusNames = () => uniq([...spoilerStatusNames(), 'Watching', 'Some']);
+// One-tap "Seen" and "Plan to see" status sets, on actor pages and on lists filtered by a favorite actor.
+const PLAN = ['Want to Watch', 'Restart Planned', "Waiting on Release and Now It's Ready"];
+export function presetStatuses(key) {
+  const names = statusNames();
+  const want = key === 'seen' ? seenStatusNames() : PLAN;
+  return want.filter((n) => names.includes(n));
+}
 export let statusColors = new Map(); // status name -> color key, rebuilt on render
 // The status menu's choices, worked out once per render: statusList() scans every show, and a full list draws
 // one menu per card, so building it per card was over a million steps.
@@ -119,6 +126,7 @@ export const CATS = [
   { key: 'recommend', label: 'Use to recommend similar', get: (s) => s.recommend, order: ['Top 50', 'Yes'], hideBlank: true },
   { key: 'recby', label: 'Recommended by', get: recByOf, multi: true, hideBlank: true },
   { key: 'actor', label: 'Favorite actors', get: favNamesFor, multi: true, hideBlank: true },
+  { key: 'spoilers', label: 'Show spoilers', get: (s) => (s.spoilers ? 'On' : 'Off'), order: ['On', 'Off'] },
   { key: 'format', label: 'Format', get: (s) => s.format },
   { key: 'genre', label: 'Genre', get: (s) => s.genres, multi: true },
   { key: 'tag', label: 'Tags', get: (s) => s.tags, multi: true, top: 40 },

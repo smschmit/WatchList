@@ -2,7 +2,7 @@
 import { el, norm } from '../util.js';
 import { totalHours, fmtHours } from '../shows.js';
 import { state, readOnly } from '../state.js';
-import { CATS, catByKey, RANGE, counts, SORTS, applyFilters } from '../categories.js';
+import { CATS, catByKey, RANGE, counts, SORTS, applyFilters, presetStatuses } from '../categories.js';
 import { go, listHash, filtersFrom, render } from '../router.js';
 import { emptyState, statusClass, showCard, showRow, getDensity, setDensity } from '../ui.js';
 import { saveListAsCollection } from './collections.js';
@@ -24,6 +24,8 @@ export function viewList(r) {
   if (q) bar.append(el('a', { class: 'chip active', href: listHash(filters, '', sort) }, `“${q}”`, el('span', { class: 'x' }, '×')));
   const addBtn = el('button', { class: 'btn small', onclick: () => togglePicker() }, '+ Filter');
   bar.append(addBtn);
+  const presets = actorPresets(filters, q, sort);
+  if (presets) bar.append(presets);
   if (filters.length || q) bar.append(el('a', { class: 'btn small ghost', href: '#/list' }, 'Clear'));
   if ((filters.length || q) && !readOnly) {
     const query = listHash(filters, q, '').replace(/^#\/list\??/, '');
@@ -121,6 +123,24 @@ export function viewList(r) {
   if (q && results.length < 3 && !readOnly) wrap.append(el('p', { class: 'muted small' }, results.length ? 'Not what you wanted? ' : '',
     el('a', { href: `#/add?${new URLSearchParams({ q })}` }, `Search TMDB for “${q}”`)));
   return wrap;
+}
+
+// On a list filtered by a favorite actor: "which of these have I seen?" in one tap, as on the actor page.
+// Each button swaps the list's My status filters for that set (tap again to clear); counts ignore the status filters.
+function actorPresets(filters, q, sort) {
+  if (!filters.some((f) => f.cat === 'actor' && !f.not)) return null;
+  const others = filters.filter((f) => f.cat !== 'status');
+  const base = applyFilters(state.shows, others, q);
+  const cur = filters.filter((f) => f.cat === 'status');
+  return el('span', { class: 'seg presets', role: 'group', 'aria-label': 'Quick filters' },
+    [['seen', 'Seen'], ['plan', 'Plan to see']].map(([key, label]) => {
+      const want = presetStatuses(key);
+      const on = want.length > 0 && cur.length === want.length && cur.every((f) => !f.not && want.includes(f.value));
+      const n = base.filter((s) => want.includes(s.status)).length;
+      return el('a', { class: `seg-btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), role: 'button',
+        href: listHash(on ? others : [...others, ...want.map((value) => ({ cat: 'status', value }))], q, sort),
+        title: on ? 'Tap to clear' : `My status: ${want.join(', ')}` }, label, el('span', { class: 'count' }, ` ${n}`));
+    }));
 }
 
 // What the scroll handle's bubble shows for a show, matching the sort: a letter, a year, an amount of time.

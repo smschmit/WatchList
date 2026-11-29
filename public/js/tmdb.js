@@ -179,6 +179,43 @@ export function splitGenres(gs) {
 export function getDetails(t, maxAge) {
   return cached(`details:${t.type}:${t.id}`, () => tmdb(`/${t.type}/${t.id}`), maxAge);
 }
+// A movie series TMDB groups together ("Toy Story Collection"): its films in release order. Cached for 30 days.
+export function getCollection(id) {
+  return cached(`collection:${id}`, async () => {
+    const d = await tmdb(`/collection/${id}`);
+    return { id: d.id, name: d.name, parts: (d.parts || []).map((p) => ({ type: 'movie', id: p.id, title: p.title, date: p.release_date || '' }))
+      .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')) };
+  }, 30 * 864e5);
+}
+// Facts only Extra details shows: director and writers (movies), age rating, keywords. One lookup per title,
+// kept small (just these), cached for 30 days. `region` picks the age rating (US unless the list's region differs).
+const WRITING_JOBS = { Screenplay: 'screenplay', Writer: 'writer', Story: 'story', 'Original Story': 'story', Novel: 'novel', Book: 'book', Author: 'author', Characters: 'characters', Teleplay: 'teleplay' };
+export function getMoreFacts(t, region = 'US') {
+  return cached(`more:${t.type}:${t.id}:${region}`, async () => {
+    const d = await tmdb(`/${t.type}/${t.id}`, { append_to_response: t.type === 'movie' ? 'credits,release_dates,keywords' : 'content_ratings,keywords' });
+    const crew = (d.credits && d.credits.crew) || [];
+    const writers = new Map();
+    for (const c of crew) if (c.department === 'Writing' && WRITING_JOBS[c.job]) writers.set(c.name, [...new Set([...(writers.get(c.name) || []), WRITING_JOBS[c.job]])]);
+    let cert = '';
+    const pick = (list) => list.find((r) => r.iso_3166_1 === region) || list.find((r) => r.iso_3166_1 === 'US');
+    if (t.type === 'movie') {
+      const r = pick((d.release_dates && d.release_dates.results) || []);
+      const dates = (r && r.release_dates) || [];
+      const best = dates.find((x) => x.type === 3 && x.certification) || dates.find((x) => x.certification);
+      cert = best ? `${best.certification}${r.iso_3166_1 !== 'US' ? ` (${r.iso_3166_1})` : ''}` : '';
+    } else {
+      const r = pick((d.content_ratings && d.content_ratings.results) || []);
+      cert = r && r.rating ? `${r.rating}${r.iso_3166_1 !== 'US' ? ` (${r.iso_3166_1})` : ''}` : '';
+    }
+    const kw = d.keywords ? (d.keywords.keywords || d.keywords.results || []).map((k) => k.name) : [];
+    return {
+      directors: [...new Set(crew.filter((c) => c.job === 'Director').map((c) => c.name))],
+      writers: [...writers.entries()].slice(0, 6).map(([name, jobs]) => ({ name, jobs })),
+      cert, keywords: kw,
+      collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
+    };
+  }, 30 * 864e5);
+}
 // Main key art: backdrops with no text on them (iso_639_1 null), best voted first, at most 6.
 // TMDB doesn't tie backdrops to seasons, so these are the safest bet against spoilers, not a guarantee.
 export function getBackdrops(t) {

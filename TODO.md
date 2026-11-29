@@ -49,7 +49,7 @@ Pull more images from TMDB, which the app already uses, without spoiling unwatch
 
 ### Maybe later
 
-- A "Spoilers on" filter in the browse view.
+- ~~A "Spoilers on" filter in the browse view.~~ Built (v0.8.5): **Show spoilers** (On / Off) on Browse.
 - Extra actor headshots from `/person/{id}/images`.
 - ~~More images per title.~~ Built (v0.8.2): **More images** loads every backdrop, poster and logo (English or no text), 24 at a time, kept in memory only.
 - ~~Track a current episode per show and unlock stills up to that point.~~ Built with Episodes (v0.8.0).
@@ -185,7 +185,7 @@ The usual question on an actor page is "which of these have I seen?" It can be a
 
 - [x] **Seen:** statuses flagged "Turns on spoilers" (so renaming keeps working) plus Watching and Some.
 - [x] **Plan to see:** Want to Watch, Restart Planned, Waiting on Release and Now It's Ready.
-- [ ] Same two buttons on browse lists filtered by a favorite actor? Not built.
+- [x] Same two buttons on browse lists filtered by a favorite actor (v0.8.5): they swap the list's My status filters for that set, tap again to clear; counts ignore the status filters.
 
 ## Search for actors
 
@@ -278,11 +278,11 @@ Still open:
 - [ ] **Typed filters.** A text box like "unwatched 90s crime with Kathryn Hahn": words matched to statuses, genres, tags, actors, decades, years and "not", shown as filter chips with unrecognized words flagged. No LLM call.
 - [ ] **Bookshelf view.** Browse by status as shelves of spines, one shelf per flowchart step, swiping between them. Bigger build; after the flowchart.
 - [ ] **Meta statuses.** Visible groups over statuses (e.g. Seen / Plan to see / Active / Done). The app already has hidden ones (Seen, Plan to see on actor pages). Decide whether you want them in menus or browse.
-- [ ] **Franchise and spinoff links.** Movies: TMDB collections ("Part of the Toy Story collection", needs `/collection/{id}` in the proxy). TV and TV↔movie: Wikidata "spin-off of" / "based on" / "followed by", patchy coverage. Show as a Related line on the page.
+- [ ] **Franchise and spinoff links.** Movies built (v0.8.5): "Part of Toy Story Collection" on show and title pages with every film in release order (yours linked to the show, ✓ when seen); the proxy now allows `/collection/{id}`. Still open: TV and TV↔movie from Wikidata "spin-off of" / "based on" / "followed by" (patchy coverage).
 - [ ] **"Seen" only for episodes you've watched.** On cast lists and the actor page, count a TV title as seen only if your progress covers an episode that actor was in. Needs the actor's episode list per show (one TMDB call per actor per show).
 - [ ] **Ages on cast lists.** Built on actor pages only; cast lists would need one person lookup per actor (up to 40 a page). Maybe only while Extra details is open, top 10 billed.
-- [ ] **Import other settings from text.** Statuses import as text now (Status options → Import or export as text). Extend to region, My services, collections, maybe the flowchart.
-- [ ] **What else goes in Extra details?** Ideas: director and writers (movie credits crew), certification (rating), keywords, awards (Wikidata).
+- [x] **Import other settings from text (v0.8.5).** Account → **Settings as text** (`#/settings`): region, My services and collections (description, filter as `Column = value; …`, added and left-out titles) to download, edit and bring back, with a preview, warnings and Undo. Service names are matched to how the app spells them ("disney plus" → Disney+). Still open: the flowchart, once it exists.
+- [ ] **What else goes in Extra details?** Built (v0.8.5): Directed by and Written by (movies), Rated (age rating for the list's region, else US), TMDB keywords. One extra TMDB lookup per title, cached 30 days, only when Extra details is open. Still open: awards (Wikidata).
 
 - ~~**Shorter hearted-actor lists on long-running shows.**~~ Built (v0.8.0): past 5 names, one-episode favorites go behind "+N more". Needs each actor's credits refreshed once (opening their page does it) to know episode counts.
 

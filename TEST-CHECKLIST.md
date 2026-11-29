@@ -92,6 +92,14 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] Turn on airplane mode and reopen the app: the list and recently opened show pages still load.
 - [ ] iPhone: leave the app in the background for a while, come back and edit something: no "Could not save on this device" message.
 
+## v0.8.5: small additions
+
+- [ ] Browse → **Show spoilers** → On lists the shows with spoilers switched on.
+- [ ] Browse → **Favorite actors** → pick one: **Seen** and **Plan to see** with counts sit under the filter; tapping one narrows the list, tapping it again clears it.
+- [ ] A movie in a series (e.g. a Toy Story or Harry Potter film): "Part of … Collection" lists every film; ones on your list link to your show and seen ones have ✓. The full list needs the Netlify deploy (new `/collection` lookup in the TMDB proxy); before that only the series name shows.
+- [ ] Open **Extra details** on a movie: Directed by, Written by, Rated, TMDB keywords. On a TV show: Rated and keywords (no director).
+- [ ] Account → **Settings as text** → **Show current as text**: your region, services and collections are there. Change a collection's filter, **Preview**, **Use these**, then **Undo** from the toast.
+
 ## Live site only
 
 - [ ] Suggestions work on the live site. They need the updated TMDB proxy (`/recommendations`), which only exists after the Netlify deploy; a "Lookup not allowed" error means the deploy hasn't happened.

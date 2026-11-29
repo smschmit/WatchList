@@ -20,13 +20,14 @@ import { viewWatch } from './views/watch.js';
 import { viewCollection } from './views/collections.js';
 import { viewSuggestions } from './views/suggestions.js';
 import { viewStorage } from './views/storage.js';
+import { viewSettingsText } from './views/settingstext.js';
 import { startCloud } from './cloud.js';
 import { startFastScroll } from './fastscroll.js';
 import { initPageTitle } from './pagetitle.js';
 
 setViews({ browse: viewBrowse, list: viewList, show: viewShow, title: viewTitle, actor: viewActor, actors: viewActors,
   add: viewAdd, account: viewAccount, link: viewLink, updates: viewUpdates, statuses: viewStatuses, fill: viewFill, tags: viewTags,
-  recent: viewRecent, watch: viewWatch, collection: viewCollection, suggestions: viewSuggestions, storage: viewStorage });
+  recent: viewRecent, watch: viewWatch, collection: viewCollection, suggestions: viewSuggestions, storage: viewStorage, settings: viewSettingsText });
 setRenderer(render);
 
 document.getElementById('app-version').textContent = `v${APP_VERSION}`;
