@@ -40,6 +40,7 @@ const ASSETS = ['./', 'index.html', 'styles.css', 'config.js', 'vendor/supabase.
   'js/views/recent.js',
   'js/views/show.js',
   'js/views/statuses.js',
+  'js/views/storage.js',
   'js/views/suggestions.js',
   'js/views/tagmode.js',
   'js/views/tags.js',

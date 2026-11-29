@@ -392,6 +392,17 @@ button.chip { font-family: inherit; cursor: pointer; }
 .src { font-size: .7rem; color: var(--muted); margin-left: .25rem; }
 .error { color: var(--dropped); }
 .tally td, .tally th { text-align: left; padding: .15rem .6rem .15rem 0; }
+.storage-page { width: 100%; }
+.storage-page .card { width: 100%; box-sizing: border-box; min-width: 0; }
+.storage-table-wrap { overflow-x: auto; margin: .4rem 0; max-width: 100%; }
+.storage-table td { vertical-align: top; }
+.storage-table code { font-size: .75rem; word-break: break-all; }
+.storage-checks { padding-left: 1.1rem; margin: 0; }
+.storage-checks li { margin: .25rem 0; }
+.storage-page details summary { cursor: pointer; margin: .5rem 0 .2rem; }
+.storage-meter { height: .6rem; border-radius: 999px; background: var(--line); overflow: hidden; margin: .6rem 0 .4rem; }
+.storage-meter-fill { height: 100%; background: var(--accent, #8b9cf7); }
+.storage-meter-fill.error { background: var(--dropped); }
 .tag-rows { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .35rem; }
 .tag-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .all-tags input { flex: 1 1 12rem; min-width: 0; }

@@ -446,6 +446,20 @@ export function startCloud() {
     hold: () => { holds++; },
     release: () => { holds = Math.max(0, holds - 1); if (!holds && heldSync) { heldSync = false; schedule(); } },
     renderAccount: () => renderAccount(),
+    syncNow: () => schedule(0),
+    // What sync knows about this device's copies, for Account → Storage diagnostics.
+    diag: () => {
+      const raw = getItem(BASE_KEY), cur = getItem(STATE_KEY);
+      const marker = !!raw && raw.startsWith(SAME);
+      return {
+        mode, signedIn: !!session, syncing, held: holds > 0, lastSync, status: status.text, statusError: status.error,
+        storageFull, listSaveOk: localSaveOk, unsyncedEdits: edits !== syncedEdits,
+        base: !raw ? 'none' : marker ? 'marker' : 'full copy', baseChars: raw ? raw.length : 0,
+        baseMatchesSaved: marker ? !!cur && fingerprint(cur) === raw.slice(SAME.length) : !!raw && raw === cur,
+        baseInMemory: !!memBase, baseAt: readBaseAt() || null,
+        savedMatchesScreen: cur === JSON.stringify(state), savedChars: cur ? cur.length : 0,
+      };
+    },
     // Access token for the Netlify functions (TMDB lookups, sheet export).
     token: async () => {
       if (!client) return null;

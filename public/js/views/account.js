@@ -1,5 +1,5 @@
 // Account, backup, import and export.
-import { el, toast, download, today, storageUsed } from '../util.js';
+import { el, toast, download, today, storageUsed, storageLog } from '../util.js';
 import { state, setState, normalizeState, save, canEdit } from '../state.js';
 import { totalHours, fieldOf } from '../shows.js';
 import { favNamesFor, SORTS, recByOf } from '../categories.js';
@@ -67,39 +67,13 @@ export function importFile(file) {
   };
   reader.readAsText(file);
 }
-// How much each part takes on this device, and how much of the list is TMDB-derived rather than typed by you.
-// Step 1 of the storage plan: decides whether facts/sourced/credits should move out of the synced list.
-const mb = (n) => `${(n / 1048576).toFixed(2)} MB`;
-const kb = (n) => (n >= 1048576 ? mb(n) : `${Math.round(n / 1024)} KB`);
-export function storageReport() {
-  const keys = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); keys.push([k, ((localStorage.getItem(k) || '').length + k.length) * 2]); } } catch {}
-  keys.sort((a, b) => b[1] - a[1]);
-  const size = (v) => (v == null ? 0 : JSON.stringify(v).length * 2);
-  const parts = { 'TMDB facts (Updates)': 0, 'Sourced fields and keywords': 0, 'Where to watch': 0, 'Favorite actors\' credits': 0 };
-  for (const sh of state.shows) {
-    parts['TMDB facts (Updates)'] += size(sh.facts);
-    parts['Sourced fields and keywords'] += size(sh.sourced);
-    parts['Where to watch'] += size(sh.watch);
-  }
-  for (const a of state.actors) parts['Favorite actors\' credits'] += size(a.credits);
-  const total = size(state);
-  const derived = Object.values(parts).reduce((a, b) => a + b, 0);
-  return { keys, parts, total, derived, used: storageUsed() };
-}
+// Short storage summary; the diagnostics live on their own page (views/storage.js).
 function storageSection() {
-  const box = el('div');
-  const draw = () => {
-    const r = storageReport();
-    box.replaceChildren(
-      el('p', { class: 'small' }, `This device keeps ${mb(r.used)} for the app (browsers allow about 5 MB). The list itself is ${kb(r.total)}, of which ${kb(r.derived)} (${Math.round((r.derived / Math.max(1, r.total)) * 100)}%) is TMDB-derived.`),
-      el('table', { class: 'small tally' },
-        el('tr', {}, el('th', {}, 'On this device'), el('th', {}, '')), ...r.keys.map(([k, n]) => el('tr', {}, el('td', {}, k.replace(/^watchlist:/, '')), el('td', {}, kb(n)))),
-        el('tr', {}, el('th', {}, 'In the list'), el('th', {}, '')), ...Object.entries(r.parts).map(([k, n]) => el('tr', {}, el('td', {}, k), el('td', {}, kb(n))))),
-      el('button', { class: 'btn small', onclick: () => { console.table(r.keys); download(`watch-list-storage-${today()}.json`, JSON.stringify(r, null, 1), 'application/json'); } }, 'Download this report'));
-  };
-  const details = el('details', { ontoggle: () => { if (details.open) draw(); } }, el('summary', {}, 'Storage on this device'), box);
-  return details;
+  const used = storageUsed();
+  return el('div', {}, el('h2', {}, 'Storage on this device'),
+    el('p', { class: `small ${used > 7e6 ? 'error' : ''}` }, `The app keeps about ${(used / 1048576).toFixed(2)} MB here (counted at 2 bytes a character; browsers allow about 5 MB of local storage). `,
+      storageLog.length ? `${storageLog.length} failed save${storageLog.length === 1 ? '' : 's'} logged.` : ''),
+    el('a', { class: 'btn', href: '#/storage' }, 'Storage diagnostics'));
 }
 export function viewAccount() {
   const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; } });

@@ -1,7 +1,7 @@
 // TMDB lookups through the Netlify function in netlify/functions/tmdb.mjs, and turning TMDB data into the list's columns.
 import { factsFromDetails, initialLabel } from './facts.js';
 import { regionName, langName } from './sources.js';
-import { TMDB_CACHE_KEY } from './util.js';
+import { TMDB_CACHE_KEY, logStorage } from './util.js';
 
 export const CACHE_KEY = TMDB_CACHE_KEY;
 // Keep the saved cache under ~1 MB so it can't crowd out the list itself (all of localStorage is ~5 MB).
@@ -38,7 +38,7 @@ export function cacheSet(key, v) {
       for (const [k, n] of sizes) { if (total <= CACHE_MAX_CHARS) break; delete all[k]; total -= n; }
       json = JSON.stringify(all);
     }
-    localStorage.setItem(CACHE_KEY, json);
+    try { localStorage.setItem(CACHE_KEY, json); } catch (e) { logStorage({ key: CACHE_KEY, chars: json.length, error: e.name || String(e), retry: 'not retried (cache only)' }); }
   } catch {}
 }
 export async function tmdb(path, params = {}) {
