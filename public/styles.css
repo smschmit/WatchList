@@ -550,3 +550,4 @@ body.fastscroll-room main { padding-right: max(1rem, calc(58px - max(0px, (100vw
 .status-text textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; margin-top: .5rem; }
 .import-preview .chips { margin: .5rem 0; }
 .palette .swatch-none::after { inset: .9rem .25rem; border-radius: 1px; transform: rotate(-45deg); }
+.import-preview .chips { align-items: flex-start; }
