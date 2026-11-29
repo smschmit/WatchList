@@ -82,9 +82,9 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] v0.8.3 on your phone: on Status options, toggle Spoilers on several statuses quickly. No "This device's storage is full" message, and Account → Storage on this device still shows `base` at a few bytes.
 - [ ] v0.8.3 Account → Storage diagnostics on your phone: tap **Measure free space** (takes a second or two), check the Checks list is all ✓, and **Download report** to compare with your laptop.
 
-## v0.8.5: storage moved to IndexedDB
+## v0.9.0: storage moved to IndexedDB
 
-- [ ] Before this update goes live (v0.8.5, or v0.8.6 if both ship together): open the app on every device and let it say "Synced".
+- [ ] Before v0.9.0 goes live: open the app on every device and let it say "Synced".
 - [ ] After: open the app on your phone and laptop. The list appears as usual (a brief "Loading your list…" is normal).
 - [ ] Account → **Storage diagnostics** on each: "Moved from local storage on …" with the list's size, and the Checks all ✓.
 - [ ] Edit a show, close the app straight away, reopen: the edit is there.
@@ -92,7 +92,7 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] Turn on airplane mode and reopen the app: the list and recently opened show pages still load.
 - [ ] iPhone: leave the app in the background for a while, come back and edit something: no "Could not save on this device" message.
 
-## v0.8.6: small additions
+## v0.9.0: small additions
 
 - [ ] Browse → **Show spoilers** → On lists the shows with spoilers switched on.
 - [ ] Browse → **Favorite actors** → pick one: **Seen** and **Plan to see** with counts sit under the filter; tapping one narrows the list, tapping it again clears it.

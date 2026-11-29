@@ -1,4 +1,4 @@
-// Device storage in IndexedDB (v0.8.5). Replaces localStorage for the big things: the list, the last synced copy,
+// Device storage in IndexedDB (v0.9.0). Replaces localStorage for the big things: the list, the last synced copy,
 // the copy of a list shared with you, and the TMDB and "Also in" caches. Small per-device settings stay in localStorage.
 //
 // Two stores:

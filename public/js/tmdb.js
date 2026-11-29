@@ -5,7 +5,7 @@ import { cacheRead, cacheWrite, cacheDelete, cacheTrim, cacheClear } from './idb
 
 // ---------- TMDB ----------
 // Responses are cached on this device (IndexedDB, one record each; not synced) so pages open fast and work offline.
-// Before v0.8.5 they shared localStorage's ~5 MB with the list and were capped at ~1 MB; now only their number is capped.
+// Before v0.9.0 they shared localStorage's ~5 MB with the list and were capped at ~1 MB; now only their number is capped.
 const CACHE_MAX = 1500;
 let setsSinceTrim = 0;
 export const cfg = window.WATCHLIST_CONFIG || {};

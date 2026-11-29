@@ -97,7 +97,7 @@ window.watchMerge = merge; // exposed for testing
 
 const plain = (s) => JSON.parse(JSON.stringify(s));
 // The last synced copy ("base"), saved on the device next to the list (IndexedDB, see state.js) and kept in memory.
-// Before v0.8.5 localStorage had no room for a second full copy, so only a fingerprint marker was saved; IndexedDB
+// Before v0.9.0 localStorage had no room for a second full copy, so only a fingerprint marker was saved; IndexedDB
 // has room, so the real copy is back, saved in the same step as the list so the two always match.
 let memBase = null; // { v, at }
 let baseReady = Promise.resolve();
