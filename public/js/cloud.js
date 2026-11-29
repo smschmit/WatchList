@@ -101,10 +101,11 @@ const plain = (s) => JSON.parse(JSON.stringify(s));
 // device copy can't be saved. If it can't, storageFull makes that visible instead of failing silently.
 let memBase = null; // { v, at }
 let storageFull = false;
-// Right after a sync the last synced copy is usually identical to the list, so instead of a second full copy
-// (which doubled the space used and filled phones) the device stores a marker with a fingerprint of the list.
-// If the list has changed since (edits not synced before a reload), the fingerprint no longer matches and
-// the copy counts as unknown: the next merge then keeps this device's edits rather than trusting a wrong copy.
+// The device never stores a second full copy of the list (that doubled the space used and filled phones).
+// It stores a marker with a fingerprint of the last synced copy; after a reload, that copy is the saved list if
+// the fingerprints match. If they don't (edits not synced before a reload, or an edit made while a sync was
+// uploading), the copy counts as unknown: the next merge then keeps this device's edits rather than trusting
+// a wrong copy. During a visit the exact copy is in memory.
 const SAME = '=state:';
 function fingerprint(str) {
   let h = 0x811c9dc5;
@@ -127,7 +128,10 @@ const readBaseAt = () => { if (memBase) return memBase.at; try { return Number(l
 function writeBase(v, at) {
   memBase = { v, at: at || 0 };
   const str = JSON.stringify(v);
-  const value = getItem(STATE_KEY) === str ? SAME + fingerprint(str) : str;
+  // First sync after an app update: the saved list can be this same list in an older layout. Save it in the
+  // current one, or the fingerprint won't match after a reload and edits from other devices could be undone.
+  if (getItem(STATE_KEY) !== str && JSON.stringify(state) === str) writeLocal();
+  const value = SAME + fingerprint(str);
   // The viewer copy is only used when viewing someone else's list, so the owner can give its space up.
   const ok = storeSet(BASE_KEY, value, [VIEW_KEY]) && storeSet(BASE_KEY + ':at', String(at || 0));
   if (!ok && !storageFull) toast("This device's storage is full. Your list is synced, but keep this page open until it's fixed.");

@@ -1,3 +1,3 @@
 // Bump together with CACHE in sw.js when shipping changes.
 
-export const APP_VERSION = '0.8.2';
+export const APP_VERSION = '0.8.3';

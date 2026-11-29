@@ -79,6 +79,7 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] Download CSV: same columns.
 - [ ] Account → **Storage on this device** on your phone and laptop: note the total and the TMDB-derived share (decides step 4 of the storage plan in TODO.md). Anything over ~3 MB means the IndexedDB move should come sooner.
 - [ ] After v0.8.1 and one sync, the same table should show `base` at a few bytes instead of the list's size, and "⚠ Storage full" should be gone.
+- [ ] v0.8.3 on your phone: on Status options, toggle Spoilers on several statuses quickly. No "This device's storage is full" message, and Account → Storage on this device still shows `base` at a few bytes.
 
 ## Live site only
 
