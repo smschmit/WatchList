@@ -7,15 +7,14 @@
 //
 // Viewer: someone the owner shared with by email. They see the owner's list read-only.
 
-import { el, toast, storeSet, storageUsed } from './util.js';
-import { state, setState, setReadOnly, normalizeState, loadState, writeLocal, localSaveOk } from './state.js';
+import { el, toast } from './util.js';
+import { state, setState, setReadOnly, normalizeState, loadState, writeLocal, writeLocalAndBase, localSaveOk, storageMode } from './state.js';
+import { kvGet, kvSet, kvSetMany } from './idb.js';
 import { render } from './router.js';
 import { RECENT_KEY } from './recent.js';
 
 const cfg = window.WATCHLIST_CONFIG || {};
 const configured = !!(cfg.supabaseUrl && cfg.supabaseKey && window.supabase);
-const BASE_KEY = 'watchlist:base';
-const VIEW_KEY = 'watchlist:view';
 const TABLE = 'watchlist_state';
 const VIEWERS = 'watchlist_viewers';
 
@@ -97,21 +96,27 @@ function mergeUnknown(base, local, remote) {
 window.watchMerge = merge; // exposed for testing
 
 const plain = (s) => JSON.parse(JSON.stringify(s));
-// The last synced copy is also kept in memory, so merges during this visit stay correct even if the
-// device copy can't be saved. If it can't, storageFull makes that visible instead of failing silently.
+// The last synced copy ("base"), saved on the device next to the list (IndexedDB, see state.js) and kept in memory.
+// Before v0.9.0 localStorage had no room for a second full copy, so only a fingerprint marker was saved; IndexedDB
+// has room, so the real copy is back, saved in the same step as the list so the two always match.
 let memBase = null; // { v, at }
-let storageFull = false;
-const readBase = () => { if (memBase) return memBase.v; try { return JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch { return null; } };
-const readBaseAt = () => { if (memBase) return memBase.at; try { return Number(localStorage.getItem(BASE_KEY + ':at') || 0); } catch { return 0; } };
-function writeBase(v, at) {
+let baseReady = Promise.resolve();
+let baseSaved = null; // whether the last save of the synced copy worked (null: none this visit)
+let storageFull = false; // the device couldn't save the list or the synced copy
+const loadBase = () => (storageMode === 'idb' ? kvGet('base').then((b) => { if (b && b.v && !memBase) memBase = b; }) : Promise.resolve());
+const readBase = () => (memBase ? memBase.v : null);
+const readBaseAt = () => (memBase ? memBase.at : 0);
+async function writeBase(v, at) {
   memBase = { v, at: at || 0 };
-  // The viewer copy is only used when viewing someone else's list, so the owner can give its space up.
-  const ok = storeSet(BASE_KEY, JSON.stringify(v), [VIEW_KEY]) && storeSet(BASE_KEY + ':at', String(at || 0));
-  if (!ok && !storageFull) toast("This device's storage is full. Your list is synced, but keep this page open until it's fixed.");
+  const r = await writeLocalAndBase(memBase);
+  baseSaved = r.base;
+  const ok = r.list && (r.base || storageMode === 'local');
+  if (!ok && !storageFull) toast("This device couldn't save its copy of your list. Your list is synced, but keep this page open until it's fixed.");
   storageFull = !ok;
   return ok;
 }
 
+const FULL_MSG = 'Synced to the cloud, but this device couldn\'t save its own copy (storage full or unavailable). Reopening the app may bring back old changes. Stay online and keep the app open.';
 const errText = (e) => (e && (e.message || e.error_description || e.hint)) || String(e);
 
 // ---- Status ----
@@ -128,7 +133,7 @@ function renderStatus() {
   const top = document.getElementById('sync-status');
   if (top) {
     top.hidden = !session;
-    top.textContent = status.error ? (storageFull ? '⚠ Storage full' : '⚠ Not synced') : mode === 'viewer' ? 'View only' : lastSync ? `Synced ${ago(lastSync)}` : status.text;
+    top.textContent = status.error ? (storageFull ? '⚠ Not saved here' : '⚠ Not synced') : mode === 'viewer' ? 'View only' : lastSync ? `Synced ${ago(lastSync)}` : status.text;
     top.classList.toggle('error', status.error);
   }
   const line = document.getElementById('account-status');
@@ -151,6 +156,7 @@ async function syncOwner() {
   syncing = true;
   try {
     setStatus('Syncing…');
+    await baseReady;
     const uid = session.user.id;
     const startEdits = edits;
     // The list is large, so first check whether anything changed on either side.
@@ -158,8 +164,11 @@ async function syncOwner() {
     if (metaErr) throw metaErr;
     const cloudSame = meta && readBaseAt() === new Date(meta.updated_at).getTime();
     if (cloudSame && startEdits === syncedEdits) {
+      // Nothing new on either side. If the device couldn't save its copy earlier (storage full), try again now,
+      // so it catches up as soon as there's room instead of waiting for the next edit.
+      if ((storageFull || !localSaveOk) && memBase) storageFull = !(await writeBase(memBase.v, memBase.at) && localSaveOk);
       lastSync = Date.now();
-      setStatus('Synced');
+      if (storageFull) setStatus(FULL_MSG, true); else setStatus('Synced');
       return;
     }
     const base = cloudSame ? readBase() : null;
@@ -190,11 +199,11 @@ async function syncOwner() {
       if (upErr) throw upErr;
       at = now.getTime();
     }
-    const baseOk = writeBase(finalData, at);
+    const baseOk = await writeBase(finalData, at);
     storageFull = !(baseOk && localSaveOk);
     syncedEdits = startEdits;
     lastSync = Date.now();
-    if (storageFull) setStatus(`Synced to the cloud, but this device's storage is full (about ${(storageUsed() / 1e6).toFixed(1)} MB used), so it can't keep its own copy. Reopening the app may bring back old changes. Stay online and keep the app open.`, true);
+    if (storageFull) setStatus(FULL_MSG, true);
     else setStatus('Synced');
   } catch (e) {
     console.error('Sync failed', e);
@@ -222,14 +231,14 @@ async function syncViewer() {
       // Not shared (or no longer shared): drop any copy we were showing.
       viewing = null;
       setState(normalizeState(null));
-      try { localStorage.removeItem(VIEW_KEY); } catch {}
+      kvSet('view', undefined);
       setStatus('Nothing is shared with this account', true);
       render();
       return;
     }
     viewing = { email: row.owner_email, updatedAt: new Date(row.updated_at).getTime() };
     setState(normalizeState(row.data));
-    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ viewing, data: row.data })); } catch {}
+    kvSet('view', { viewing, data: row.data }, 'copy of a shared list');
     lastSync = Date.now();
     setStatus('');
     render();
@@ -257,17 +266,15 @@ async function enter(newMode) {
   setReadOnly(mode === 'viewer');
   document.body.classList.toggle('read-only', mode === 'viewer');
   if (mode === 'viewer') {
-    try {
-      const cached = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
-      if (cached) { viewing = cached.viewing; setState(normalizeState(cached.data)); }
-    } catch {}
+    const cached = await kvGet('view');
+    if (cached && cached.data) { viewing = cached.viewing; setState(normalizeState(cached.data)); }
     await syncViewer();
   } else if (mode === 'owner') {
     await loadViewers();
     await syncOwner();
   } else {
     viewing = null;
-    setState(loadState());
+    setState(await loadState());
   }
   render();
   renderAccount();
@@ -407,6 +414,14 @@ export function startCloud() {
     hold: () => { holds++; },
     release: () => { holds = Math.max(0, holds - 1); if (!holds && heldSync) { heldSync = false; schedule(); } },
     renderAccount: () => renderAccount(),
+    syncNow: () => schedule(0),
+    // What sync knows about this device's copies, for Account → Storage diagnostics.
+    diag: () => ({
+      mode, signedIn: !!session, syncing, held: holds > 0, lastSync, status: status.text, statusError: status.error,
+      storageFull, listSaveOk: localSaveOk, unsyncedEdits: edits !== syncedEdits, storageMode,
+      baseInMemory: !!memBase, baseSaved, baseAt: readBaseAt() || null,
+      baseMatchesScreen: memBase ? canon(memBase.v) === canon(plain(state)) : null,
+    }),
     // Access token for the Netlify functions (TMDB lookups, sheet export).
     token: async () => {
       if (!client) return null;
@@ -428,14 +443,16 @@ export function startCloud() {
     current = uid;
     // Defer: Supabase recommends not awaiting other calls inside this callback.
     setTimeout(async () => {
-      memBase = null; storageFull = false;
+      memBase = null; storageFull = false; baseSaved = null;
       if (!s) {
-        try { localStorage.removeItem(BASE_KEY); localStorage.removeItem(BASE_KEY + ':at'); localStorage.removeItem(VIEW_KEY); localStorage.removeItem(RECENT_KEY); } catch {}
+        await kvSetMany([['base', undefined], ['view', undefined]]);
+        try { localStorage.removeItem(RECENT_KEY); } catch {}
         setReadOnly(false);
         document.body.classList.remove('read-only');
         await enter('signed-out');
         return;
       }
+      baseReady = loadBase();
       await connect();
     }, 0);
   });

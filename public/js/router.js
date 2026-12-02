@@ -1,6 +1,7 @@
 // Hash routing and the top-level render.
 import { catByKey, RANGE, rebuildActorIndex, rebuildStatusColors } from './categories.js';
 import { pinTitle } from './pagetitle.js';
+import { state } from './state.js';
 
 // ---------- Routing ----------
 export function route() {
@@ -133,6 +134,7 @@ let views = {};
 let renderedHash = null;
 export function setViews(v) { views = v; }
 export function render() {
+  if (!state) return; // still loading from the device (main.js draws the first page once it has)
   rebuildStatusColors();
   rebuildActorIndex();
   const r = route();

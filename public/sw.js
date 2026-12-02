@@ -1,14 +1,18 @@
 // Offline cache. Bump CACHE together with APP_VERSION in js/version.js when shipping changes.
 // Every file the app loads must be in ASSETS, or it won't work offline.
-const CACHE = 'watchlist-v43';
+const CACHE = 'watchlist-v49';
 const ASSETS = ['./', 'index.html', 'styles.css', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icon.svg',
+  'js/alsoin.js',
   'js/categories.js',
   'js/cloud.js',
   'js/collections.js',
   'js/episodes.js',
+  'js/extra.js',
   'js/facts.js',
   'js/fastscroll.js',
   'js/fill.js',
+  'js/franchise.js',
+  'js/idb.js',
   'js/images.js',
   'js/library.js',
   'js/main.js',
@@ -36,8 +40,10 @@ const ASSETS = ['./', 'index.html', 'styles.css', 'config.js', 'vendor/supabase.
   'js/views/link.js',
   'js/views/list.js',
   'js/views/recent.js',
+  'js/views/settingstext.js',
   'js/views/show.js',
   'js/views/statuses.js',
+  'js/views/storage.js',
   'js/views/suggestions.js',
   'js/views/tagmode.js',
   'js/views/tags.js',

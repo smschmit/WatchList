@@ -1,6 +1,6 @@
 // Images from TMDB: a backdrop strip for every linked title, and the full-size viewer (also used for episode stills).
 import { el } from './util.js';
-import { getBackdrops } from './tmdb.js';
+import { getBackdrops, getAllImages } from './tmdb.js';
 import { IMG } from './ui.js';
 
 // Full-size view of one image, with arrows (buttons or keys) to move through the set it came from.
@@ -44,15 +44,46 @@ export function backdropStrip(t, onShow) {
   }).catch(() => {});
   return strip;
 }
-// An Images card with only backdrops (movies, and titles not on the list). Stays hidden if there are none.
-export function backdropCard(t) {
-  const sec = el('section', { class: 'card images', hidden: true }, el('h2', {}, 'Images'));
-  sec.append(backdropStrip(t, () => { sec.hidden = false; }));
+// An Images card: the backdrop strip, then "More images" for every backdrop and poster TMDB has, loaded on request.
+// warn: TV shows with spoilers off, where later-season art may show up.
+export function backdropCard(t, { warn = false } = {}) {
+  const sec = el('section', { class: 'card images' }, el('h2', {}, 'Images'));
+  const more = el('div', { class: 'more-images' });
+  const btn = el('button', { class: 'btn small', type: 'button', onclick: () => loadMore(t, more, btn) },
+    warn ? 'More images (may show later seasons)' : 'More images');
+  sec.append(backdropStrip(t), el('div', { class: 'more-row' }, btn), more);
   return sec;
+}
+function loadMore(t, box, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Loading…';
+  getAllImages(t).then((all) => {
+    btn.parentElement.remove();
+    const group = (label, list, size, cls) => {
+      if (!list.length) return null;
+      const grid = el('div', { class: `image-grid ${cls}` });
+      const STEP = 24;
+      let shown = 0;
+      const rest = el('button', { class: 'btn small', type: 'button' });
+      const draw = () => {
+        const next = Math.min(list.length, shown + STEP);
+        for (let i = shown; i < next; i++) grid.append(thumb(list, i, size, cls));
+        shown = next;
+        rest.hidden = shown >= list.length;
+        rest.textContent = `Show ${Math.min(STEP, list.length - shown)} more of ${list.length - shown}`;
+      };
+      rest.onclick = draw;
+      draw();
+      return el('div', { class: 'image-group' }, el('h3', {}, `${label} · ${list.length}`), grid, rest);
+    };
+    const parts = [group('Backdrops', all.backdrops, 'w500', 'backdrop'), group('Posters', all.posters, 'w342', 'poster-thumb'),
+      group('Logos', all.logos, 'w300', 'logo-thumb')].filter(Boolean);
+    box.replaceChildren(...(parts.length ? parts : [el('p', { class: 'muted small' }, 'TMDB has no other images.')]));
+  }).catch((e) => { btn.disabled = false; btn.textContent = 'More images'; box.replaceChildren(el('p', { class: 'muted small' }, e.message)); });
 }
 
 // The Images card on a show page: the backdrop strip. Episode stills live in the Episodes card (episodes.js).
 export function imagesSection(s) {
   if (!s.tmdb || !s.tmdb.id) return null;
-  return backdropCard(s.tmdb);
+  return backdropCard(s.tmdb, { warn: s.tmdb.type === 'tv' && !s.spoilers });
 }

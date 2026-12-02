@@ -14,6 +14,7 @@ const ALLOWED = [
   /^\/tv\/\d+\/aggregate_credits$/,
   /^\/movie\/\d+\/credits$/,
   /^\/person\/\d+(\/combined_credits)?$/,
+  /^\/collection\/\d+$/,
 ];
 
 export default async (req) => {

@@ -12,8 +12,11 @@ export const WANT_ORDER = ['A lot', 'Yes', "Once it's finished", 'Maybe'];
 
 // Status options: names, colors and order are editable (#/statuses) and saved in state.statusSettings.list.
 // Until edited, the list is STATUS_ORDER with the colors the app always used.
-export const STATUS_COLORS = { blue: 'Blue', green: 'Green', teal: 'Teal', purple: 'Purple', pink: 'Pink', red: 'Red',
-  orange: 'Orange', yellow: 'Yellow', brown: 'Brown', gray: 'Gray', none: 'No color' };
+// Listed in palette order (the status editor shows them as a grid). Each key has a st-<key> class in styles.css.
+export const STATUS_COLORS = { navy: 'Navy', blue: 'Blue', indigo: 'Indigo', sky: 'Sky', cyan: 'Cyan', teal: 'Teal',
+  mint: 'Mint', green: 'Green', lime: 'Lime', olive: 'Olive', yellow: 'Yellow', orange: 'Orange',
+  coral: 'Coral', red: 'Red', maroon: 'Maroon', pink: 'Pink', magenta: 'Magenta', purple: 'Purple',
+  lavender: 'Lavender', brown: 'Brown', gray: 'Gray', slate: 'Slate', ink: 'Ink (solid)', none: 'No color' };
 export function defaultStatusColor(v) {
   if (/^(re)?watching/i.test(v)) return 'green';
   if (/^want/i.test(v)) return 'blue';
@@ -40,6 +43,16 @@ export const statusNames = () => statusList().map((x) => x.name);
 // Until a status list has been saved with the flag, these names have it.
 export const SPOILER_STATUSES = ['Finished', 'Rewatching', 'Dropped'];
 export const spoilerStatusNames = () => statusList().filter((x) => x.spoilers).map((x) => x.name);
+// "Seen": statuses that turn spoilers on (Finished, Rewatching, Dropped unless changed in Status options) plus Watching
+// and Some. Shared by the actor page's Seen preset and "Also in" on cast lists.
+export const seenStatusNames = () => uniq([...spoilerStatusNames(), 'Watching', 'Some']);
+// One-tap "Seen" and "Plan to see" status sets, on actor pages and on lists filtered by a favorite actor.
+const PLAN = ['Want to Watch', 'Restart Planned', "Waiting on Release and Now It's Ready"];
+export function presetStatuses(key) {
+  const names = statusNames();
+  const want = key === 'seen' ? seenStatusNames() : PLAN;
+  return want.filter((n) => names.includes(n));
+}
 export let statusColors = new Map(); // status name -> color key, rebuilt on render
 // The status menu's choices, worked out once per render: statusList() scans every show, and a full list draws
 // one menu per card, so building it per card was over a million steps.
@@ -97,12 +110,23 @@ export function availability(s) {
   if (w.shop) return 'Rent or buy only';
   return 'Not available';
 }
+// Who recommended a title: kept in Source as "Recommended by: Anna" (the show page's Recommended by field).
+export const REC_PREFIX = 'Recommended by: ';
+export const recByOf = (s) => s.sources.filter((x) => x.startsWith(REC_PREFIX)).map((x) => x.slice(REC_PREFIX.length));
+// Everyone named so far, most titles first.
+export function recommenders() {
+  const m = new Map();
+  for (const s of state.shows) for (const n of recByOf(s)) m.set(n, (m.get(n) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map((x) => x[0]);
+}
 export const CATS = [
   { key: 'status', label: 'My status', get: (s) => s.status, get order() { return statusNames(); } },
   { key: 'rating', label: 'My rating', get: (s) => (s.rating ? stars(s.rating) : ''), order: [5, 4, 3, 2, 1].map(stars) },
   { key: 'want', label: 'Want to watch?', get: (s) => s.want, order: WANT_ORDER, hideBlank: true },
   { key: 'recommend', label: 'Use to recommend similar', get: (s) => s.recommend, order: ['Top 50', 'Yes'], hideBlank: true },
+  { key: 'recby', label: 'Recommended by', get: recByOf, multi: true, hideBlank: true },
   { key: 'actor', label: 'Favorite actors', get: favNamesFor, multi: true, hideBlank: true },
+  { key: 'spoilers', label: 'Show spoilers', get: (s) => (s.spoilers ? 'On' : 'Off'), order: ['On', 'Off'] },
   { key: 'format', label: 'Format', get: (s) => s.format },
   { key: 'genre', label: 'Genre', get: (s) => s.genres, multi: true },
   { key: 'tag', label: 'Tags', get: (s) => s.tags, multi: true, top: 40 },
@@ -123,7 +147,7 @@ export const CATS = [
     order: [...LEN_EDGES, ...MOVIE_EDGES].map((e) => e[1]) },
   { key: 'time', label: 'Total time to watch', get: (s) => bucket(totalHours(s), HOUR_EDGES), order: HOUR_EDGES.map((e) => e[1]) },
   { key: 'seasons', label: 'Seasons', get: (s) => (isMovie(s) ? '' : bucket(s.seasons, SEASON_EDGES)), order: SEASON_EDGES.map((e) => e[1]), hideBlank: true },
-  { key: 'source', label: 'Source', get: (s) => s.sources, multi: true },
+  { key: 'source', label: 'Source', get: (s) => s.sources.filter((x) => !x.startsWith(REC_PREFIX)), multi: true },
   { key: 'confidence', label: 'Research confidence', get: (s) => s.confidence, order: ['High', 'Medium', 'Low', 'Check'] },
 ];
 export const catByKey = Object.fromEntries(CATS.map((c) => [c.key, c]));

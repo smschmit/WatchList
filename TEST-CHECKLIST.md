@@ -78,6 +78,27 @@ Everything below was run in a headless browser against real TMDB data and a copy
 - [ ] **Update Google Sheet**: the "Watch list (app)" tab gains Progress, On My Services and Spoilers columns at the end.
 - [ ] Download CSV: same columns.
 - [ ] Account → **Storage on this device** on your phone and laptop: note the total and the TMDB-derived share (decides step 4 of the storage plan in TODO.md). Anything over ~3 MB means the IndexedDB move should come sooner.
+- [ ] After v0.8.1 and one sync, the same table should show `base` at a few bytes instead of the list's size, and "⚠ Storage full" should be gone.
+- [ ] v0.8.3 on your phone: on Status options, toggle Spoilers on several statuses quickly. No "This device's storage is full" message, and Account → Storage on this device still shows `base` at a few bytes.
+- [ ] v0.8.3 Account → Storage diagnostics on your phone: tap **Measure free space** (takes a second or two), check the Checks list is all ✓, and **Download report** to compare with your laptop.
+
+## v0.9.0: storage moved to IndexedDB
+
+- [ ] Before v0.9.0 goes live: open the app on every device and let it say "Synced".
+- [ ] After: open the app on your phone and laptop. The list appears as usual (a brief "Loading your list…" is normal).
+- [ ] Account → **Storage diagnostics** on each: "Moved from local storage on …" with the list's size, and the Checks all ✓.
+- [ ] Edit a show, close the app straight away, reopen: the edit is there.
+- [ ] Delete a test show, reload at once (before "Synced"), wait for it to sync: the show stays deleted on both devices.
+- [ ] Turn on airplane mode and reopen the app: the list and recently opened show pages still load.
+- [ ] iPhone: leave the app in the background for a while, come back and edit something: no "Could not save on this device" message.
+
+## v0.9.0: small additions
+
+- [ ] Browse → **Show spoilers** → On lists the shows with spoilers switched on.
+- [ ] Browse → **Favorite actors** → pick one: **Seen** and **Plan to see** with counts sit under the filter; tapping one narrows the list, tapping it again clears it.
+- [ ] A movie in a series (e.g. a Toy Story or Harry Potter film): "Part of … Collection" lists every film; ones on your list link to your show and seen ones have ✓. The full list needs the Netlify deploy (new `/collection` lookup in the TMDB proxy); before that only the series name shows.
+- [ ] Open **Extra details** on a movie: Directed by, Written by, Rated, TMDB keywords. On a TV show: Rated and keywords (no director).
+- [ ] Account → **Settings as text** → **Show current as text**: your region, services and collections are there. Change a collection's filter, **Preview**, **Use these**, then **Undo** from the toast.
 
 ## Live site only
 

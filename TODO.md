@@ -49,8 +49,9 @@ Pull more images from TMDB, which the app already uses, without spoiling unwatch
 
 ### Maybe later
 
-- A "Spoilers on" filter in the browse view.
+- ~~A "Spoilers on" filter in the browse view.~~ Built (v0.9.0): **Show spoilers** (On / Off) on Browse.
 - Extra actor headshots from `/person/{id}/images`.
+- ~~More images per title.~~ Built (v0.8.2): **More images** loads every backdrop, poster and logo (English or no text), 24 at a time, kept in memory only.
 - ~~Track a current episode per show and unlock stills up to that point.~~ Built with Episodes (v0.8.0).
 
 Other image sources if TMDB falls short: TVmaze (free, no key, character photos, CC BY-SA attribution) and Fanart.tv (free key, logos and art).
@@ -169,7 +170,7 @@ Logging a movie you've already watched takes two steps today: **+ Add** (lands a
 
 - [x] **Label:** "✓ Seen it".
 - [x] **TV shows too:** both.
-- [ ] **Remember when you watched it?** There's no watched-date field today. Out of scope unless you want one; it would be a new show field and a CSV/sheet column.
+- [x] **Remember when you watched it?** Built (v0.8.2): **Watched on** date on the show page, set by Finished / Watched it (not by Seen it), editable, in CSV and sheet export. Episodes record the day you tick them.
 - [ ] **Long-press / second option for Dropped or Some?** Probably not; keeps it one button.
 
 ## Actor page: "Seen" and "Plan to see" buttons
@@ -184,7 +185,7 @@ The usual question on an actor page is "which of these have I seen?" It can be a
 
 - [x] **Seen:** statuses flagged "Turns on spoilers" (so renaming keeps working) plus Watching and Some.
 - [x] **Plan to see:** Want to Watch, Restart Planned, Waiting on Release and Now It's Ready.
-- [ ] Same two buttons on browse lists filtered by a favorite actor? Not built.
+- [x] Same two buttons on browse lists filtered by a favorite actor (v0.9.0): they swap the list's My status filters for that set, tap again to clear; counts ignore the status filters.
 
 ## Search for actors
 
@@ -239,12 +240,17 @@ The one-document model and the Supabase row are fine for one editor plus viewers
 
 - [x] **1. Measure (v0.8.0).** Account → Storage on this device shows each localStorage key's size and how much of the list is TMDB-derived, with a downloadable report. Next: read it on your phone and laptop.
 - [x] **2. Make storage failures loud (v0.7.22).** When storage is full, saves drop the TMDB cache (and the owner's unused viewer copy) and retry. The TMDB cache is capped at ~1 MB. The "last synced" copy is also kept in memory, so merges stay correct for the rest of the visit, and the sync status shows "⚠ Storage full" with the MB used. Syncing doesn't pause: when the device can't save, the cloud is the only durable copy. Still open: after a reload the merge uses whatever older copy is on the device.
-- [ ] **3. Move device storage to IndexedDB (next few weeks, its own release).** Deliberately not bundled into v0.8.0, per this plan. No practical 5 MB cap, saves in the background, stores objects without converting to text. Moves: the list, the "last synced" copy, the viewer copy, the TMDB cache. Small settings (cards/rows) stay in localStorage. Mostly `state.js`, `cloud.js`, `tmdb.js`; startup has to wait for the data before drawing the list. Supabase doesn't change.
-  - One-time copy on first load: copy localStorage → IndexedDB, verify, only then clear the old keys; on any failure keep using the old data.
-  - Before updating: sync every device so Supabase holds a current copy. After: open the app on each device over the next few days to confirm the copy worked.
-  - Bump `APP_VERSION` and `CACHE`.
-- [ ] **4. Decide about TMDB-derived data (after step 1).** `facts` and `sourced` aren't throwaway: Updates compares against `facts`, and `sourced` supplies values for fields you haven't set. Move them out of the synced list only if they're most of the 650 KB.
-- Do step 3 sooner if: total storage passes ~3 MB, a "storage is full" message appears, a deleted show comes back, or a bulk import or image-heavy feature is planned.
+- [x] **2b. Stop keeping the list twice (v0.8.1).** Right after a sync the "last synced" copy matches the list, so the device now stores a small marker with a fingerprint of the list instead of a second full copy, which roughly halves the space used. Phones still holding the old full copy switch over on the next load (if it matches the list) or the next sync. If the list itself doesn't fit, a full "last synced" copy is given up first (kept in memory for the visit). If you edit and reload before a sync, the fingerprint no longer matches and the next merge treats the copy as unknown, keeping this device's edits (a show deleted here but not yet synced could come back once).
+- [x] **2c. Never write the list twice, even briefly (v0.8.3).** v0.8.1 still saved a full second copy whenever the list had changed by the time a sync finished: an edit made while a sync was uploading (e.g. several quick changes on Status options), or the first sync after an app update changed how the list is saved. On a nearly full phone that copy didn't fit, so "This device's storage is full" flashed and the next sync cleared it. Now the device only ever stores the fingerprint marker, and after an app update it re-saves the list in the new layout so the marker matches after a reload. Reproduced and checked in a headless browser with a capped storage quota. The message appearing at all means the list alone takes a large share of the phone's ~5 MB, so step 3 is due.
+- [x] **2d. Storage diagnostics page (v0.8.3).** Account → Storage diagnostics: measured cap and headroom, sync/marker checks, per-key and per-field sizes, largest shows and actors, a log of failed saves (kept in `watchlist:storage-log`), cache clearing, downloadable report. Next: measure on the phone and laptop to decide how soon step 3 must happen.
+- [x] **3. Move device storage to IndexedDB (v0.9.0).** The list, the last synced copy, the shared-list copy, the TMDB answers and the "Also in" credits now live in IndexedDB (`public/js/idb.js`); small settings stay in localStorage. Startup waits for the list before drawing the first page. Saves run in the background, one at a time, with edits made meanwhile saved together right after; a waiting save starts at once when the app is hidden.
+  - The real last synced copy is stored again (not a fingerprint marker), saved in the same step as the list so the two always match. This fixes the leftover from 2b: a show deleted and then reloaded before a sync no longer comes back.
+  - One-time copy on first load: copies localStorage into IndexedDB, reads it back, and only then removes the old keys (the TMDB cache is copied best-effort). On any failure it keeps using localStorage and tries again on the next load. If the browser can't open IndexedDB at all, the list stays in localStorage and the last synced copy is kept in memory only, with a warning on Account.
+  - When a save fails (storage full), the next sync retries it, so the device catches up once there's room instead of waiting for the next edit.
+  - Storage diagnostics rebuilt for IndexedDB: where the list is kept, the move's result, the browser's quota, sizes of each stored item, the checks, Clear for caches. The localStorage "Measure free space" probe is gone.
+  - Tested in headless Chromium: a real v0.8.3 device (seed list, synced, marker base) moving over; edits surviving reloads; remote edit + remote delete + local edit merging; delete-then-reload; storage full and recovery; no IndexedDB; a failed copy retried; a fresh device filled from the cloud; sign-out; viewer copy offline. Not tested: iPhone Safari, the live site.
+  - Before updating: sync every device so Supabase holds a current copy. After: open the app on each device over the next few days and check Account → Storage diagnostics says "Moved from local storage".
+- [ ] **4. Decide about TMDB-derived data (after step 1).** `facts` and `sourced` aren't throwaway: Updates compares against `facts`, and `sourced` supplies values for fields you haven't set. Move them out of the synced list only if they're most of the 650 KB. Less urgent since v0.9.0: size no longer matters on the device, only for the Supabase row and how long a sync takes.
 - Leave Supabase as one row unless you add editors or the list grows ~10x.
 
 ### For the Zettelkasten app (later, separate app)
@@ -258,6 +264,25 @@ Don't reuse the one-document design: images can't live in the JSON, the note cou
 ## Brainstorm
 
 Loose ideas, not planned or decided.
+
+### From the Nov 29 brain dump
+
+Built in v0.8.2: fixed-width status pills and the colored pill menu on phones; the ♥ actor line capped at about two lines; Extra details (folded) with actor ages on actor pages; More images; Wikipedia summaries; watched dates (title and episode); Recommended by; compact Status options with touch drag, 23 colors and text import/export; brainstorm shorthand in `CLAUDE.md`.
+
+Still open:
+
+- [ ] **Status flowchart.** Each status lists its 2–4 likely next steps; tapping a pill offers those first, with "Other…" for the full menu. Needs your flowchart first (which status leads where). Could ride on the text import format (e.g. `Watching | green | next: Finished, Paused, Dropped`).
+- [ ] **Updates: default action and swipe.** Each card arrives with its suggested action chosen; swipe right to accept, left to skip, tap to change (Tag Deck style). Don't ask which to do.
+- [ ] **Auto-move to Ready.** When Updates finds a new release for a Waiting title, set Now It's Ready itself and list it with Undo (maybe a setting). Pairs with the flowchart.
+- [ ] **Swipe-to-verify home page.** Cards asking "did you actually watch this?", aimed at titles imported from Netflix that you clicked once and abandoned. The full Netflix data export (ViewingActivity.csv) has a Duration per view, so short single views can be flagged and shown first; the simple viewing-activity CSV only has dates. Depends on the Netflix import (see Importing history under Seasons).
+- [ ] **Typed filters.** A text box like "unwatched 90s crime with Kathryn Hahn": words matched to statuses, genres, tags, actors, decades, years and "not", shown as filter chips with unrecognized words flagged. No LLM call.
+- [ ] **Bookshelf view.** Browse by status as shelves of spines, one shelf per flowchart step, swiping between them. Bigger build; after the flowchart.
+- [ ] **Meta statuses.** Visible groups over statuses (e.g. Seen / Plan to see / Active / Done). The app already has hidden ones (Seen, Plan to see on actor pages). Decide whether you want them in menus or browse.
+- [ ] **Franchise and spinoff links.** Movies built (v0.9.0): "Part of Toy Story Collection" on show and title pages with every film in release order (yours linked to the show, ✓ when seen); the proxy now allows `/collection/{id}`. Still open: TV and TV↔movie from Wikidata "spin-off of" / "based on" / "followed by" (patchy coverage).
+- [ ] **"Seen" only for episodes you've watched.** On cast lists and the actor page, count a TV title as seen only if your progress covers an episode that actor was in. Needs the actor's episode list per show (one TMDB call per actor per show).
+- [ ] **Ages on cast lists.** Built on actor pages only; cast lists would need one person lookup per actor (up to 40 a page). Maybe only while Extra details is open, top 10 billed.
+- [x] **Import other settings from text (v0.9.0).** Account → **Settings as text** (`#/settings`): region, My services and collections (description, filter as `Column = value; …`, added and left-out titles) to download, edit and bring back, with a preview, warnings and Undo. Service names are matched to how the app spells them ("disney plus" → Disney+). Still open: the flowchart, once it exists.
+- [ ] **What else goes in Extra details?** Built (v0.9.0): Directed by and Written by (movies), Rated (age rating for the list's region, else US), TMDB keywords. One extra TMDB lookup per title, cached 30 days, only when Extra details is open. Still open: awards (Wikidata).
 
 - ~~**Shorter hearted-actor lists on long-running shows.**~~ Built (v0.8.0): past 5 names, one-episode favorites go behind "+N more". Needs each actor's credits refreshed once (opening their page does it) to know episode counts.
 

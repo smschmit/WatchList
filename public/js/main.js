@@ -1,7 +1,7 @@
 // Watch List: browse a TV/movie watch list by any column, mark favorite actors, add their shows.
 // Entry point: loads the list, wires up the pages and the search box, then starts cloud sync.
 import { APP_VERSION } from './version.js';
-import { setState, loadState, setRenderer } from './state.js';
+import { setState, loadState, setRenderer, flushLocal } from './state.js';
 import { route, go, listHash, filtersFrom, render, setViews, syncLastHash, goBack, goForward } from './router.js';
 import { viewBrowse } from './views/browse.js';
 import { viewList } from './views/list.js';
@@ -19,15 +19,16 @@ import { viewRecent } from './views/recent.js';
 import { viewWatch } from './views/watch.js';
 import { viewCollection } from './views/collections.js';
 import { viewSuggestions } from './views/suggestions.js';
+import { viewStorage } from './views/storage.js';
+import { viewSettingsText } from './views/settingstext.js';
 import { startCloud } from './cloud.js';
 import { startFastScroll } from './fastscroll.js';
 import { initPageTitle } from './pagetitle.js';
 
 setViews({ browse: viewBrowse, list: viewList, show: viewShow, title: viewTitle, actor: viewActor, actors: viewActors,
   add: viewAdd, account: viewAccount, link: viewLink, updates: viewUpdates, statuses: viewStatuses, fill: viewFill, tags: viewTags,
-  recent: viewRecent, watch: viewWatch, collection: viewCollection, suggestions: viewSuggestions });
+  recent: viewRecent, watch: viewWatch, collection: viewCollection, suggestions: viewSuggestions, storage: viewStorage, settings: viewSettingsText });
 setRenderer(render);
-setState(loadState());
 
 document.getElementById('app-version').textContent = `v${APP_VERSION}`;
 document.getElementById('back-btn').addEventListener('click', goBack);
@@ -51,6 +52,14 @@ document.getElementById('search').addEventListener('input', (e) => {
     render();
   }, 250);
 });
-render();
-startFastScroll();
-startCloud();
+// The list comes from IndexedDB, which answers asynchronously, so the first page is drawn once it has loaded.
+(async () => {
+  document.getElementById('main').replaceChildren(Object.assign(document.createElement('p'), { className: 'muted loading', textContent: 'Loading your list…' }));
+  setState(await loadState());
+  render();
+  startFastScroll();
+  startCloud();
+})();
+// Start any waiting save at once when the app is hidden or closed (a phone may freeze it soon after).
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushLocal(); });
+window.addEventListener('pagehide', flushLocal);

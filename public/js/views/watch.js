@@ -58,7 +58,8 @@ export function viewWatch() {
   } }, REGIONS.map(([c, n]) => el('option', { value: c, selected: c === watchRegion() }, n)));
   wrap.append(el('section', { class: 'card' }, el('h2', {}, 'Region'),
     el('label', { class: 'inline' }, 'Show what streams in ', regionSel),
-    el('p', { class: 'muted small' }, 'One region for the whole list. Changing it clears your services and makes stored results out of date.')));
+    el('p', { class: 'muted small' }, 'One region for the whole list. Changing it clears your services and makes stored results out of date. Region and services can also be set as text: ',
+      el('a', { href: '#/settings' }, 'Settings as text'), '.')));
 
   // My services
   const svcBox = el('div', { class: 'chips svc-picker' }, el('p', { class: 'muted small' }, 'Loading services…'));

@@ -140,3 +140,21 @@ export async function wikidataFor(titles, fetchImpl) {
   }
   return out;
 }
+
+// The English Wikipedia article and IMDb id for one TMDB title, via Wikidata, plus the article's opening summary
+// (Wikipedia's REST summary, which also allows cross-site requests). Returns { url, imdb, extract } with blanks where
+// there's nothing. Opening paragraphs are usually spoiler-light; plot sections are never fetched.
+export async function wikipediaFor(t, fetchImpl = fetch) {
+  const prop = t.type === 'tv' ? 'P4983' : 'P4947';
+  const rows = await sparql(`SELECT ?article ?imdb WHERE { ?item wdt:${prop} ${q(t.id)} .
+    OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> }
+    OPTIONAL { ?item wdt:P345 ?imdb } } LIMIT 1`, fetchImpl);
+  const r = rows[0] || {};
+  const out = { url: r.article || '', imdb: /^tt\d+$/.test(r.imdb || '') ? r.imdb : '', extract: '' };
+  if (out.url) {
+    const title = decodeURIComponent(out.url.split('/wiki/')[1] || '');
+    const res = await fetchImpl(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { headers: { Accept: 'application/json' } });
+    if (res.ok) { const d = await res.json(); if (d.type !== 'disambiguation') out.extract = (d.extract || '').slice(0, 1500); }
+  }
+  return out;
+}

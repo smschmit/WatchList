@@ -20,10 +20,34 @@ export function el(tag, attrs = {}, ...kids) {
 // (the TMDB cache, plus any keys the caller names) and try once more. Returns false if it still didn't fit.
 export const TMDB_CACHE_KEY = 'watchlist:tmdb-cache';
 export function storeSet(key, str, alsoFree = []) {
-  try { localStorage.setItem(key, str); return true; } catch { /* likely full; free space below */ }
-  try { [TMDB_CACHE_KEY, ...alsoFree].forEach((k) => localStorage.removeItem(k)); } catch {}
-  try { localStorage.setItem(key, str); return true; } catch { return false; }
+  let first;
+  try { localStorage.setItem(key, str); return true; } catch (e) { first = e; /* likely full; free space below */ }
+  const freed = [];
+  try {
+    [TMDB_CACHE_KEY, ...alsoFree].forEach((k) => { const v = localStorage.getItem(k); if (v != null) { freed.push([k, v.length]); localStorage.removeItem(k); } });
+  } catch {}
+  let ok = false, second = null;
+  try { localStorage.setItem(key, str); ok = true; } catch (e) { second = e; }
+  logStorage({ key, chars: str.length, error: errName(first), retry: ok ? 'saved after freeing space' : `failed again (${errName(second)})`, freed });
+  return ok;
 }
+// A short log of failed saves on this device, for Account → Storage diagnostics. Kept in its own small key; if even
+// that can't be saved, the entries still show for the rest of the visit. Repeats of the same failure are counted.
+export const STORAGE_LOG_KEY = 'watchlist:storage-log';
+const errName = (e) => (e ? e.name || e.message || String(e) : '');
+export const storageLog = (() => { try { const v = JSON.parse(localStorage.getItem(STORAGE_LOG_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })();
+export function logStorage(entry) {
+  const last = storageLog[storageLog.length - 1];
+  const now = Date.now();
+  if (last && last.key === entry.key && last.error === entry.error && last.retry === entry.retry && now - Date.parse(last.last || last.at) < 10 * 60e3) {
+    last.count = (last.count || 1) + 1; last.last = new Date(now).toISOString(); last.chars = entry.chars;
+  } else {
+    storageLog.push({ at: new Date(now).toISOString(), page: location.hash || '#/', used: storageUsed(), ...entry });
+    while (storageLog.length > 40) storageLog.shift();
+  }
+  try { localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(storageLog)); } catch {}
+}
+export function clearStorageLog() { storageLog.length = 0; try { localStorage.removeItem(STORAGE_LOG_KEY); } catch {} }
 // Roughly how much this site keeps in localStorage, in bytes (strings are stored as UTF-16).
 export function storageUsed() {
   let n = 0;
@@ -48,5 +72,7 @@ export function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 export const today = () => new Date().toISOString().slice(0, 10);
+// Today's date where you are (today() is UTC, which is already tomorrow on a US evening). For watched dates.
+export const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export function uniq(a) { return [...new Set(a.filter((x) => x != null))]; }

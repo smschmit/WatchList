@@ -1,19 +1,22 @@
 // A show on the list: details, pickers, notes, edit dialog, cast.
-import { toNum, el, toast, uniq } from '../util.js';
+import { toNum, el, toast, uniq, localToday } from '../util.js';
 import { state, readOnly, save, canEdit, showById } from '../state.js';
 import { isMovie, fieldOf, isSourced, setField, SOURCED_KEYS } from '../shows.js';
 import { FICTION, TONE, ERA_ORDER } from '../sources.js';
 import { fillOne } from '../fill.js';
 import { stars } from '../categories.js';
-import { getCast, getDetails } from '../tmdb.js';
-import { linkShow, fillFromTmdb, checkFacts, setStatus } from '../library.js';
+import { getDetails } from '../tmdb.js';
+import { linkShow, fillFromTmdb, checkFacts, setStatus, seenStatus } from '../library.js';
 import { imagesSection } from '../images.js';
 import { episodesFor } from '../episodes.js';
 import { collectionsLine } from './collections.js';
 import { whereToWatch } from '../watch.js';
 import { describeNext, fmtDate, updateFor } from '../facts.js';
 import { pinTitle } from '../pagetitle.js';
-import { chipLink, poster, metaLine, SELECTS, personTile, tmdbPicker, favLine } from '../ui.js';
+import { chipLink, poster, metaLine, SELECTS, castGrid, tmdbPicker, favLine, statusSelect } from '../ui.js';
+import { titleExtra, wikiBlurb } from '../extra.js';
+import { franchiseLine } from '../franchise.js';
+import { REC_PREFIX, recommenders } from '../categories.js';
 import { listHash } from '../router.js';
 import { recordView } from '../recent.js';
 
@@ -24,14 +27,16 @@ export function viewShow(r) {
   const wrap = el('div', { class: 'show-page' });
   const images = imagesSection(s);
   const selects = {};
-  const eps = episodesFor(s, { onStatus: () => { if (selects.status) selects.status.value = s.status; } });
+  const onStatus = () => { if (selects.status && selects.status.redraw) selects.status.redraw(); if (watchedField) watchedField.draw(); };
+  let watchedField = null;
+  const eps = episodesFor(s, { onStatus });
+  const watchedBtn = eps ? null : movieWatched(s, onStatus);
   const field = (key, label) => {
     const sel = el('select', { disabled: readOnly, onchange: () => {
       if (!canEdit()) return;
-      const unlocked = key === 'status' ? setStatus(s, sel.value) : ((s[key] = sel.value), false);
+      s[key] = sel.value;
       save({ quiet: true });
-      if (unlocked && eps) eps.refresh();
-      toast(unlocked ? 'Saved · spoilers on' : 'Saved');
+      toast('Saved');
     } },
       SELECTS[key]().map((v) => el('option', { value: v, selected: v === s[key] }, v || '—')));
     selects[key] = sel;
@@ -40,6 +45,13 @@ export function viewShow(r) {
   const notes = el('textarea', { rows: 3, readOnly, placeholder: 'Notes' }, s.notes);
   notes.addEventListener('change', () => { if (!canEdit()) return; s.notes = notes.value; save({ quiet: true }); toast('Saved'); });
 
+  // My status uses the same colored pill and menu as the cards, a size bigger.
+  selects.status = statusSelect(s, { cls: 'big', onChange: (unlocked) => {
+    if (unlocked && eps) eps.refresh();
+    if (watchedBtn) watchedBtn.draw();
+    if (watchedField) watchedField.draw();
+  } });
+  watchedField = watchedOn(s);
   const chips = (cat, list) => el('div', { class: 'chips' }, list.map((v) => chipLink(cat, v)));
   const h1 = el('h1', {}, s.title);
   wrap.append(el('div', { class: 'show-head' },
@@ -47,18 +59,20 @@ export function viewShow(r) {
     el('div', { class: 'show-head-body' },
       h1,
       el('p', { class: 'muted' }, metaLine(s)),
-      eps ? eps.upNext : null,
-      favLine(s, { cls: '' }),
+      eps ? eps.upNext : watchedBtn && watchedBtn.box,
+      favLine(s, { cls: '', budget: 100 }),
       s.showStatus || s.structure || s.country ? el('p', { class: 'small' },
         [s.showStatus && `Show status: ${s.showStatus}`, s.structure, [s.country, s.languages.join(', ')].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')) : null,
       factsLine(s),
       whereToWatch(s.tmdb, s),
-      chips('genre', s.genres), sourcedFields(s), chips('tag', s.tags), collectionsLine(s),
+      chips('genre', s.genres), sourcedFields(s), chips('tag', s.tags), collectionsLine(s), franchiseLine(s.tmdb),
       descriptionBox(s),
-      el('div', { class: 'fields' }, field('status', 'My status'), field('want', 'Want to watch?'), field('recommend', 'Use to recommend'), ratingField(s)),
+      s.tmdb && s.tmdb.id ? titleExtra(s.tmdb, s) : null,
+      el('div', { class: 'fields' }, el('div', { class: 'field' }, 'My status', selects.status), watchedField.box, field('want', 'Want to watch?'), field('recommend', 'Use to recommend'), ratingField(s)),
+      recommendedBy(s),
       el('label', { class: 'field wide' }, 'Notes', notes),
       s.researchNotes ? el('p', { class: 'small muted' }, `Research notes: ${s.researchNotes}`) : null,
-      s.sources.length ? el('p', { class: 'small muted' }, `Source: ${s.sources.join(', ')}`) : null,
+      s.sources.some((x) => !x.startsWith(REC_PREFIX)) ? el('p', { class: 'small muted' }, `Source: ${s.sources.filter((x) => !x.startsWith(REC_PREFIX)).join(', ')}`) : null,
       el('div', { class: 'btn-row edit-only' },
         el('button', { class: 'btn', onclick: () => openEdit(s) }, 'Edit details'),
         s.tmdb && s.tmdb.id ? el('button', { class: 'btn', onclick: (e) => fillBoth(s, e.target) }, 'Fill blanks from TMDB') : null,
@@ -70,6 +84,23 @@ export function viewShow(r) {
   wrap.append(castSection(s));
   pinTitle(h1);
   return wrap;
+}
+// Movies have no episode tracker, so they get a one-tap "Watched it" that sets the status to Finished (or its stand-in).
+function movieWatched(s, onStatus) {
+  if (!isMovie(s) || readOnly) return null;
+  const box = el('div', { class: 'up-next' });
+  const draw = () => {
+    const target = seenStatus();
+    box.hidden = !target || s.status === target;
+    box.replaceChildren(el('button', { class: 'btn small primary', onclick: () => {
+      if (!canEdit()) return;
+      const before = s.status, beforeAt = s.watchedAt;
+      setStatus(s, target); save({ quiet: true }); onStatus(); draw();
+      toast(`${s.title}: ${target}`, { label: 'Undo', run: () => { s.status = before; s.watchedAt = beforeAt; save({ quiet: true }); onStatus(); draw(); } });
+    } }, '✓ Watched it'));
+  };
+  draw();
+  return { box, draw };
 }
 // What TMDB said at the last check, kept apart from your own show status label above it.
 function factsLine(s) {
@@ -120,15 +151,62 @@ function ratingField(s) {
   draw();
   return el('div', { class: 'field' }, 'My rating', box);
 }
-// TMDB's summary, open by default; collapsible if it gets in the way.
+// TMDB's summary, then Wikipedia's opening paragraph under it (or on its own when TMDB has none). Open by default;
+// collapsible if it gets in the way.
 export function descriptionBox(s) {
   if (!s.tmdb || !s.tmdb.id) return null;
-  const box = el('details', { class: 'description', open: true, hidden: true });
+  const tmdbPart = el('div');
+  const wiki = wikiBlurb(s.tmdb);
+  const box = el('details', { class: 'description', open: true, hidden: true }, el('summary', {}, 'Description'), tmdbPart, wiki);
+  const reveal = () => { box.hidden = !tmdbPart.childNodes.length && wiki.hidden; };
+  new MutationObserver(reveal).observe(wiki, { attributes: true, attributeFilter: ['hidden'] });
   getDetails(s.tmdb).then((d) => {
     if (!d.overview) return;
-    box.append(el('summary', {}, 'Description'), d.tagline ? el('p', { class: 'small muted' }, el('i', {}, d.tagline)) : null, el('p', {}, d.overview));
-    box.hidden = false;
+    tmdbPart.append(d.tagline ? el('p', { class: 'small muted' }, el('i', {}, d.tagline)) : null, el('p', {}, d.overview));
+    reveal();
   }).catch(() => {});
+  return box;
+}
+// When you watched it: a date, set by Finished or Watched it, which you can change or clear.
+function watchedOn(s) {
+  const box = el('div', { class: 'field watched-field' });
+  const draw = () => {
+    if (readOnly) { box.replaceChildren('Watched', el('div', {}, s.watchedAt ? fmtDate(s.watchedAt) : '—')); return; }
+    const input = el('input', { type: 'date', value: s.watchedAt || '', max: localToday(), 'aria-label': 'Date watched', onchange: () => {
+      if (!canEdit()) { input.value = s.watchedAt || ''; return; }
+      s.watchedAt = input.value || null; save({ quiet: true }); toast(s.watchedAt ? `Watched ${fmtDate(s.watchedAt)}` : 'Watched date cleared');
+    } });
+    box.replaceChildren('Watched on', input);
+  };
+  draw();
+  return { box, draw };
+}
+// Who recommended it: names kept in Source as "Recommended by: Anna", so they also browse under Recommended by.
+function recommendedBy(s) {
+  const box = el('div', { class: 'field wide rec-by' });
+  const draw = () => {
+    const names = s.sources.filter((x) => x.startsWith(REC_PREFIX)).map((x) => x.slice(REC_PREFIX.length));
+    if (readOnly && !names.length) { box.hidden = true; return; }
+    const chips = names.map((n) => el('span', { class: 'chip' },
+      el('a', { href: listHash([{ cat: 'recby', value: n }]) }, n),
+      readOnly ? null : el('button', { class: 'x linklike', type: 'button', 'aria-label': `Remove ${n}`, onclick: () => {
+        if (!canEdit()) return;
+        s.sources = s.sources.filter((x) => x !== REC_PREFIX + n); save({ quiet: true }); draw();
+      } }, '×')));
+    const input = el('input', { placeholder: names.length ? 'Add another' : 'Name', list: 'dl-recby', 'aria-label': 'Recommended by' });
+    const add = (e) => {
+      e.preventDefault();
+      const n = input.value.trim().replace(/\s+/g, ' ');
+      if (!n || !canEdit()) return;
+      if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) { s.sources = [...s.sources, REC_PREFIX + n]; save({ quiet: true }); toast(`Recommended by ${n}`); }
+      draw();
+      box.querySelector('input')?.focus();
+    };
+    box.replaceChildren(...['Recommended by', el('div', { class: 'chips' }, chips),
+      readOnly ? null : el('form', { class: 'row', onsubmit: add }, input, el('button', { class: 'btn small', type: 'submit' }, 'Add'),
+        el('datalist', { id: 'dl-recby' }, recommenders().filter((n) => !names.includes(n)).map((n) => el('option', { value: n }))))].filter(Boolean));
+  };
+  draw();
   return box;
 }
 export function deleteShow(s) {
@@ -192,12 +270,7 @@ export function castSection(s) {
     if (!readOnly) sec.append(tmdbPicker(s.title, isMovie(s) ? 'movie' : 'tv', s.year, (hit) => linkShow(s, hit)));
     return sec;
   }
-  const grid = el('div', { class: 'cast-grid' }, el('p', { class: 'muted' }, 'Loading cast…'));
-  sec.append(grid);
-  getCast(s.tmdb).then((cast) => {
-    grid.replaceChildren(...cast.map((c) => personTile(c, c.character + (c.episodes ? ` · ${c.episodes} ep` : ''))));
-    if (!cast.length) grid.append(el('p', { class: 'muted' }, 'No cast listed on TMDB.'));
-  }).catch((e) => grid.replaceChildren(el('p', { class: 'muted' }, e.message)));
+  castGrid(sec, s.tmdb);
   if (!readOnly) sec.append(el('button', { class: 'btn small ghost', onclick: () => { if (canEdit() && confirm('Unlink from TMDB?')) { s.tmdb = null; save(); } } }, 'Wrong show? Unlink from TMDB'));
   return sec;
 }

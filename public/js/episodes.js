@@ -2,13 +2,13 @@
 // Episode lists come from TMDB when a season is opened and are cached on the device, not stored in the list.
 // Titles, summaries and stills count as spoilers: shown up to where you are, or for everything with Show spoilers on.
 import { el, toast, today } from './util.js';
-import { readOnly, save, canEdit } from './state.js';
+import { state, readOnly, save, canEdit } from './state.js';
 import { spoilerStatusNames, statusNames } from './categories.js';
 import { getDetails, getSeasonEpisodes } from './tmdb.js';
 import { setStatus } from './library.js';
 import { fmtDate, waitingStatus, seasonCounts, FINISHED } from './facts.js';
 import { thumb } from './images.js';
-import { getProgress, setProgress, epLabel, cmpEp, nextAfter, prevBefore, watched, unlocked } from './progress.js';
+import { getProgress, setProgress, restoreProgress, watchedOn, epLabel, cmpEp, nextAfter, prevBefore, watched, unlocked } from './progress.js';
 
 const DAY = 864e5;
 const isOver = (d) => /ended|canceled/i.test(d.status || '');
@@ -37,10 +37,10 @@ export function episodesFor(s, { onStatus } = {}) {
   // Mark everything up to this episode as watched, then offer a status change if you're caught up.
   function markTo(p, { undoable = true } = {}) {
     if (!canEdit()) return;
-    const before = getProgress(s);
+    const before = state.progress && state.progress[s.id] ? JSON.parse(JSON.stringify(state.progress[s.id])) : null;
     setProgress(s, p && p.season, p && p.episode);
     refresh();
-    const undo = { label: 'Undo', run: () => { setProgress(s, before && before.season, before && before.episode); refresh(); } };
+    const undo = { label: 'Undo', run: () => { restoreProgress(s, before); refresh(); } };
     const next = p && nextAfter(p, counts);
     const caughtUp = p && lastAired && cmpEp(p, lastAired) >= 0;
     if (caughtUp && (!next || isOver(d) || !aired(nextAirOf(next)))) {
@@ -168,12 +168,13 @@ export function episodesFor(s, { onStatus } = {}) {
     const i = stills.findIndex((x) => x.ep === e.ep);
     const pic = open && e.still && i >= 0 ? thumb(stills, i, 'w300', 'ep-still', caption) : null;
     const when = !e.air ? 'Air date not announced' : isAired ? fmtDate(e.air) : `Airs ${fmtDate(e.air)}`;
+    const on = done && watchedOn(s, n, e.ep);
     return el('div', { class: `ep-row ${done ? 'done' : ''} ${isAired ? '' : 'unaired'}` },
       tick || el('span', { class: 'ep-tick-space' }),
       pic,
       el('div', { class: 'ep-body' },
         el('div', {}, el('b', {}, epLabel(n, e.ep)), open && e.name ? ` ${e.name}` : null),
-        el('div', { class: 'muted small' }, [when, e.runtime ? `${e.runtime} min` : ''].filter(Boolean).join(' · ')),
+        el('div', { class: 'muted small' }, [when, e.runtime ? `${e.runtime} min` : '', on ? `watched ${fmtDate(on)}` : ''].filter(Boolean).join(' · ')),
         open && e.overview ? el('div', { class: 'small clamp ep-overview' }, e.overview) : null));
   }
 

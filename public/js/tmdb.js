@@ -1,46 +1,31 @@
 // TMDB lookups through the Netlify function in netlify/functions/tmdb.mjs, and turning TMDB data into the list's columns.
 import { factsFromDetails, initialLabel } from './facts.js';
 import { regionName, langName } from './sources.js';
-import { TMDB_CACHE_KEY } from './util.js';
-
-export const CACHE_KEY = TMDB_CACHE_KEY;
-// Keep the saved cache under ~1 MB so it can't crowd out the list itself (all of localStorage is ~5 MB).
-const CACHE_MAX_CHARS = 500_000;
-
-export const cfg = window.WATCHLIST_CONFIG || {};
+import { cacheRead, cacheWrite, cacheDelete, cacheTrim, cacheClear } from './idb.js';
 
 // ---------- TMDB ----------
-// Responses are cached on this device (not synced) so pages open fast and work offline.
+// Responses are cached on this device (IndexedDB, one record each; not synced) so pages open fast and work offline.
+// Before v0.9.0 they shared localStorage's ~5 MB with the list and were capped at ~1 MB; now only their number is capped.
+const CACHE_MAX = 1500;
+let setsSinceTrim = 0;
+export const cfg = window.WATCHLIST_CONFIG || {};
+
 export const memCache = new Map();
 // maxAge: how long a saved answer stays good (default 7 days). The in-memory copy lasts until the page reloads.
-export function cacheGet(key, maxAge = 7 * 864e5) {
+export async function cacheGet(key, maxAge = 7 * 864e5) {
   const mem = memCache.get(key);
   if (mem && Date.now() - mem.t < maxAge) return mem.v;
-  try {
-    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
-    const hit = all[key];
-    if (hit && Date.now() - hit.t < maxAge) { memCache.set(key, hit); return hit.v; }
-  } catch {}
+  const hit = await cacheRead(key);
+  if (hit && Date.now() - hit.t < maxAge) { memCache.set(key, { t: hit.t, v: hit.v }); return hit.v; }
   return undefined;
 }
 export function cacheSet(key, v) {
-  memCache.set(key, { t: Date.now(), v });
-  try {
-    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
-    all[key] = { t: Date.now(), v };
-    const keys = Object.keys(all);
-    if (keys.length > 120) keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - 120).forEach((k) => delete all[k]);
-    let json = JSON.stringify(all);
-    if (json.length > CACHE_MAX_CHARS) {
-      // Drop the oldest answers until it fits.
-      const sizes = Object.keys(all).sort((a, b) => all[a].t - all[b].t).map((k) => [k, JSON.stringify(all[k]).length]);
-      let total = json.length;
-      for (const [k, n] of sizes) { if (total <= CACHE_MAX_CHARS) break; delete all[k]; total -= n; }
-      json = JSON.stringify(all);
-    }
-    localStorage.setItem(CACHE_KEY, json);
-  } catch {}
+  const t = Date.now();
+  memCache.set(key, { t, v });
+  cacheWrite([{ k: key, t, v }]).then(() => { if (++setsSinceTrim >= 50) { setsSinceTrim = 0; cacheTrim(CACHE_MAX); } });
 }
+// Forget every saved answer (Storage diagnostics → Clear).
+export async function clearTmdbCache() { memCache.clear(); return cacheClear(); }
 export async function tmdb(path, params = {}) {
   const qs = new URLSearchParams(params);
   let res;
@@ -63,13 +48,10 @@ export async function tmdb(path, params = {}) {
 // Forget one saved answer, so the next lookup asks TMDB again.
 export function uncache(key) {
   memCache.delete(key);
-  try {
-    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
-    if (key in all) { delete all[key]; localStorage.setItem(CACHE_KEY, JSON.stringify(all)); }
-  } catch {}
+  return cacheDelete(key);
 }
 export async function cached(key, fn, maxAge) {
-  const hit = cacheGet(key, maxAge);
+  const hit = await cacheGet(key, maxAge);
   if (hit !== undefined) return hit;
   const v = await fn();
   cacheSet(key, v);
@@ -94,10 +76,11 @@ const GENRES = { 28: ['Action'], 12: ['Adventure'], 16: ['Animation'], 35: ['Com
   10759: ['Action', 'Adventure'], 10762: ['Kids'], 10763: ['News'], 10764: ['Reality'], 10765: ['Sci-Fi', 'Fantasy'],
   10766: ['Soap'], 10767: ['Talk'], 10768: ['War', 'Politics'] };
 export const genreNames = (ids) => [...new Set((ids || []).flatMap((id) => GENRES[id] || []))];
-// Key bumped (person2: billing order and vote counts; person3: genres and rating) so older cached copies aren't used.
-export function getPerson(pid, { fresh = false } = {}) {
-  if (fresh) uncache(`person3:${pid}`);
-  return cached(`person3:${pid}`, async () => {
+// Key bumped (person2: billing order and vote counts; person3: genres and rating; person4: birthday and full dates, for ages)
+// so older cached copies aren't used.
+export async function getPerson(pid, { fresh = false } = {}) {
+  if (fresh) await uncache(`person4:${pid}`);
+  return cached(`person4:${pid}`, async () => {
     const [p, c] = await Promise.all([tmdb(`/person/${pid}`), tmdb(`/person/${pid}/combined_credits`)]);
     const seen = new Map();
     for (const x of c.cast || []) {
@@ -106,7 +89,7 @@ export function getPerson(pid, { fresh = false } = {}) {
       const k = `${type}:${x.id}`;
       const date = x.first_air_date || x.release_date || '';
       const item = seen.get(k) || {
-        id: x.id, type, title: x.name || x.title, year: date ? Number(date.slice(0, 4)) : null, poster: x.poster_path,
+        id: x.id, type, title: x.name || x.title, year: date ? Number(date.slice(0, 4)) : null, date: date || null, poster: x.poster_path,
         character: '', episodes: 0, popularity: x.popularity || 0, voteCount: x.vote_count || 0, rating: x.vote_average || 0, order: null,
         genres: genreNames(x.genre_ids),
         appearance: SKIP_GENRES.some((g) => (x.genre_ids || []).includes(g)) || /\b(self|himself|herself|themselves)\b/i.test(x.character || ''),
@@ -117,6 +100,7 @@ export function getPerson(pid, { fresh = false } = {}) {
       seen.set(k, item);
     }
     return { id: p.id, name: p.name, profile: p.profile_path, bio: p.biography || '', known: p.known_for_department || '',
+      birthday: p.birthday || null, deathday: p.deathday || null, birthplace: p.place_of_birth || '',
       credits: [...seen.values()].sort((a, b) => (b.year || 0) - (a.year || 0)) };
   });
 }
@@ -195,6 +179,43 @@ export function splitGenres(gs) {
 export function getDetails(t, maxAge) {
   return cached(`details:${t.type}:${t.id}`, () => tmdb(`/${t.type}/${t.id}`), maxAge);
 }
+// A movie series TMDB groups together ("Toy Story Collection"): its films in release order. Cached for 30 days.
+export function getCollection(id) {
+  return cached(`collection:${id}`, async () => {
+    const d = await tmdb(`/collection/${id}`);
+    return { id: d.id, name: d.name, parts: (d.parts || []).map((p) => ({ type: 'movie', id: p.id, title: p.title, date: p.release_date || '' }))
+      .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')) };
+  }, 30 * 864e5);
+}
+// Facts only Extra details shows: director and writers (movies), age rating, keywords. One lookup per title,
+// kept small (just these), cached for 30 days. `region` picks the age rating (US unless the list's region differs).
+const WRITING_JOBS = { Screenplay: 'screenplay', Writer: 'writer', Story: 'story', 'Original Story': 'story', Novel: 'novel', Book: 'book', Author: 'author', Characters: 'characters', Teleplay: 'teleplay' };
+export function getMoreFacts(t, region = 'US') {
+  return cached(`more:${t.type}:${t.id}:${region}`, async () => {
+    const d = await tmdb(`/${t.type}/${t.id}`, { append_to_response: t.type === 'movie' ? 'credits,release_dates,keywords' : 'content_ratings,keywords' });
+    const crew = (d.credits && d.credits.crew) || [];
+    const writers = new Map();
+    for (const c of crew) if (c.department === 'Writing' && WRITING_JOBS[c.job]) writers.set(c.name, [...new Set([...(writers.get(c.name) || []), WRITING_JOBS[c.job]])]);
+    let cert = '';
+    const pick = (list) => list.find((r) => r.iso_3166_1 === region) || list.find((r) => r.iso_3166_1 === 'US');
+    if (t.type === 'movie') {
+      const r = pick((d.release_dates && d.release_dates.results) || []);
+      const dates = (r && r.release_dates) || [];
+      const best = dates.find((x) => x.type === 3 && x.certification) || dates.find((x) => x.certification);
+      cert = best ? `${best.certification}${r.iso_3166_1 !== 'US' ? ` (${r.iso_3166_1})` : ''}` : '';
+    } else {
+      const r = pick((d.content_ratings && d.content_ratings.results) || []);
+      cert = r && r.rating ? `${r.rating}${r.iso_3166_1 !== 'US' ? ` (${r.iso_3166_1})` : ''}` : '';
+    }
+    const kw = d.keywords ? (d.keywords.keywords || d.keywords.results || []).map((k) => k.name) : [];
+    return {
+      directors: [...new Set(crew.filter((c) => c.job === 'Director').map((c) => c.name))],
+      writers: [...writers.entries()].slice(0, 6).map(([name, jobs]) => ({ name, jobs })),
+      cert, keywords: kw,
+      collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
+    };
+  }, 30 * 864e5);
+}
 // Main key art: backdrops with no text on them (iso_639_1 null), best voted first, at most 6.
 // TMDB doesn't tie backdrops to seasons, so these are the safest bet against spoilers, not a guarantee.
 export function getBackdrops(t) {
@@ -204,6 +225,28 @@ export function getBackdrops(t) {
       .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0))
       .slice(0, 6).map((b) => ({ path: b.file_path }));
   });
+}
+// Every image TMDB has for a title (English or no text), best voted first, for "More images". Kept in memory only:
+// a big movie has hundreds, which would crowd the saved cache.
+const imageCache = new Map();
+export async function getAllImages(t) {
+  const key = `${t.type}:${t.id}`;
+  if (imageCache.has(key)) return imageCache.get(key);
+  const d = await tmdb(`/${t.type}/${t.id}/images`, { include_image_language: 'en,null' });
+  const slim = (list) => (list || []).filter((x) => x.file_path)
+    .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0))
+    .map((x) => ({ path: x.file_path, w: x.width, h: x.height }));
+  const v = { backdrops: slim(d.backdrops), posters: slim(d.posters), logos: slim(d.logos) };
+  imageCache.set(key, v);
+  if (imageCache.size > 30) imageCache.delete(imageCache.keys().next().value);
+  return v;
+}
+// Age on a date, from birthday (both 'YYYY-MM-DD'). Null if either is missing.
+export function ageOn(birthday, date) {
+  if (!birthday || !date || birthday.length < 10 || date.length < 10) return null;
+  let n = Number(date.slice(0, 4)) - Number(birthday.slice(0, 4));
+  if (date.slice(5) < birthday.slice(5)) n--;
+  return n >= 0 ? n : null;
 }
 // Where a title is streaming, free, for rent or for sale in one country (TMDB's data, from JustWatch).
 // TMDB answers for every country at once; only the one asked for is kept. Cached for a day, since catalogs change.

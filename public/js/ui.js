@@ -4,7 +4,8 @@ import { state, readOnly, save, canEdit, actorByTmdb, listShowFor } from './stat
 import { isMovie, totalHours, fmtHours, years } from './shows.js';
 import { WANT_ORDER, favNamesFor, actorEpisodes, statusMenuChoices, statusColors, defaultStatusColor } from './categories.js';
 import { go, listHash } from './router.js';
-import { searchTmdbPage } from './tmdb.js';
+import { searchTmdbPage, getCast } from './tmdb.js';
+import { wireAlsoIn } from './alsoin.js';
 import { toggleFavorite, setStatus } from './library.js';
 
 export const IMG = 'https://image.tmdb.org/t/p/';
@@ -20,50 +21,50 @@ export function chipLink(cat, value, n, filters = []) {
   return el('a', { class: `chip ${cat === 'status' ? statusClass(value) : ''}`, href: listHash([...filters, { cat, value }]) },
     value, n != null ? el('span', { class: 'count' }, n) : null);
 }
-// Status as a pill-styled menu, used wherever a show's status appears. Read-only viewers get a plain pill.
-export function statusSelect(s) {
-  if (readOnly) return s.status ? el('span', { class: `pill ${statusClass(s.status)}` }, s.status) : null;
-  const sel = el('select', { class: `pill status-select ${statusClass(s.status)}`, 'aria-label': `Status for ${s.title}`,
-    onchange: () => {
-      if (!canEdit()) { sel.value = s.status; return; }
-      const unlocked = setStatus(s, sel.value); sel.className = `pill status-select ${statusClass(s.status)}`;
-      save({ quiet: true }); toast(`${s.title}: ${s.status || 'no status'}${unlocked ? ' · spoilers on' : ''}`);
-    } },
-    el('option', { value: s.status || '', selected: true }, s.status || '—'));
-  // A full list draws one menu per card (1,200+), and building every option for each was most of the page's build time.
-  // So the menu starts with just the current status and gets the rest the first time it's touched, clicked or focused,
-  // which is before the browser's picker (or ours) opens.
-  let filled = false;
-  const fill = () => {
-    if (filled) return;
-    filled = true;
+// Status as a pill button, used wherever a show's status appears. Tapping it opens the app's own colored pill menu
+// (on phones too: the phone's built-in picker can't show colors). Pills are one fixed width; long names wrap.
+// Read-only viewers get a plain pill. onChange(unlocked) runs after a pick; .redraw() refreshes it after an outside change.
+export function statusSelect(s, { onChange = null, cls = '' } = {}) {
+  if (readOnly) return s.status ? el('span', { class: `pill status-pill ${cls} ${statusClass(s.status)}` }, s.status) : null;
+  const btn = el('button', { type: 'button', 'aria-haspopup': 'menu' });
+  const draw = () => {
+    btn.className = `pill status-select ${cls} ${statusClass(s.status)}`;
+    btn.textContent = s.status || '—';
+    btn.setAttribute('aria-label', `Status for ${s.title}: ${s.status || 'none'}`);
+  };
+  draw();
+  btn.redraw = draw;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (Date.now() - Number(btn.dataset.closedAt || 0) < 500) return; // this tap just closed its menu
+    const r = btn.getBoundingClientRect();
+    // A keyboard "click" has no position; open over the pill instead.
+    const x = e.detail ? e.clientX : r.left + r.width / 2, y = e.detail ? e.clientY : r.top + r.height / 2;
     const cur = s.status || '';
     const choices = SELECTS.status();
-    sel.replaceChildren(...(choices.includes(cur) ? choices : [...choices, cur]).map((v) => el('option', { value: v, selected: v === cur }, v || '—')));
-  };
-  sel.addEventListener('pointerdown', fill);
-  sel.addEventListener('touchstart', fill, { passive: true });
-  sel.addEventListener('focus', fill);
-  sel.addEventListener('keydown', fill);
-  // With a mouse, open our own menu at the pointer instead of the browser's dropdown. Touch keeps the native picker.
-  sel.addEventListener('mousedown', (e) => {
-    fill();
-    if (e.button !== 0 || !matchMedia('(pointer: fine)').matches) return;
-    e.preventDefault();
-    openStatusMenu(sel, e.clientX, e.clientY);
+    openStatusMenu({ choices: choices.includes(cur) ? choices : [...choices, cur], current: cur, anchor: btn, x, y, onPick: (v) => {
+      if (!canEdit()) return;
+      const unlocked = setStatus(s, v); draw();
+      save({ quiet: true }); toast(`${s.title}: ${s.status || 'no status'}${unlocked ? ' · spoilers on' : ''}`);
+      if (onChange) onChange(unlocked);
+    } });
   });
-  return sel;
+  return btn;
 }
-// A pill menu placed so the current status sits right under the mouse.
-export function openStatusMenu(sel, x, y) {
+// A pill menu placed so the current status sits right under the pointer (or finger).
+export function openStatusMenu({ choices, current, anchor, x, y, onPick }) {
   document.querySelector('.status-menu')?.remove();
-  const close = () => { menu.remove(); document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); document.removeEventListener('keydown', key, true); };
-  const pick = (v) => { close(); if (v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event('change')); } sel.focus(); };
-  const items = [...sel.options].map((o) => el('button', { type: 'button', role: 'menuitem',
-    class: `pill status-menu-item ${statusClass(o.value)} ${o.value === sel.value ? 'current' : ''}`, onclick: () => pick(o.value) }, o.textContent));
+  const close = () => {
+    menu.remove();
+    document.removeEventListener('pointerdown', outside, true); window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', close); document.removeEventListener('keydown', key, true);
+  };
+  const pick = (v) => { close(); if (v !== current) onPick(v); anchor.focus({ preventScroll: true }); };
+  const items = choices.map((v) => el('button', { type: 'button', role: 'menuitem',
+    class: `pill status-menu-item ${statusClass(v)} ${v === current ? 'current' : ''}`, onclick: () => pick(v) }, v || '—'));
   const menu = el('div', { class: 'status-menu', role: 'menu' }, items);
   document.body.append(menu);
-  const cur = items[sel.selectedIndex] || items[0];
+  const cur = items[Math.max(0, choices.indexOf(current))];
   const mh = menu.offsetHeight, mw = menu.offsetWidth;
   const vh = innerHeight, vw = innerWidth;
   let top = y - (cur.offsetTop + cur.offsetHeight / 2);
@@ -71,16 +72,20 @@ export function openStatusMenu(sel, x, y) {
   top = Math.max(4, Math.min(top, vh - mh - 4));
   left = Math.max(4, Math.min(left, vw - mw - 4));
   Object.assign(menu.style, { top: `${top}px`, left: `${left}px` });
+  // A long menu scrolls inside itself; keep the current status in view.
+  if (cur.offsetTop + cur.offsetHeight > menu.clientHeight) menu.scrollTop = cur.offsetTop - menu.clientHeight / 2;
   cur.focus({ preventScroll: true });
-  const outside = (e) => { if (!menu.contains(e.target)) close(); };
+  const outside = (e) => { if (!menu.contains(e.target)) { close(); if (anchor.contains(e.target)) anchor.dataset.closedAt = String(Date.now()); } };
+  // Scrolling the page closes it; scrolling the menu itself doesn't.
+  const onScroll = (e) => { if (!menu.contains(e.target)) close(); };
   const key = (e) => {
     const i = items.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); close(); sel.focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); close(); anchor.focus(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
   };
   setTimeout(() => {
-    document.addEventListener('mousedown', outside, true);
-    window.addEventListener('scroll', close, true);
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     document.addEventListener('keydown', key, true);
   });
@@ -114,28 +119,37 @@ export function cardClick(href) {
 }
 // The favorite actors in a title, as a ♥ line. `t` is a show on the list or a TMDB title ({ type, id }).
 // `skip`: a name to leave out (on an actor's own page every credit has them). Nothing when there are none.
-export function favLine(t, { skip = null, cls = 'small' } = {}) {
-  const names = (!t ? [] : t.tmdb ? favNamesFor(t) : t.type && t.id ? favNamesFor({ tmdb: t }) : []).filter((n) => n !== skip);
+export function favLine(t, { skip = null, cls = 'small', budget = 60 } = {}) {
+  let names = (!t ? [] : t.tmdb ? favNamesFor(t) : t.type && t.id ? favNamesFor({ tmdb: t }) : []).filter((n) => n !== skip);
   if (!names.length) return null;
   // Each name links to that actor's page (they may not be in the cast list if their part was small).
   const link = (n) => { const a = state.actors.find((x) => x.name === n); return a && a.tmdbId ? el('a', { href: `#/actor/${a.tmdbId}` }, n) : n; };
   const join = (list) => list.flatMap((n, i) => [i ? ', ' : '', link(n)]);
-  // Long-running shows can have many favorites who each turned up once. Past 5 names, one-episode guest spots
-  // go behind "+N more" (still a tap away).
+  // Biggest parts first (most episodes, where known), then the line stops at about two lines of text (`budget`
+  // characters) and the rest go behind "+N more". One-episode guest spots always go behind it once there are 5+ names.
   const key = t.tmdb ? `${t.tmdb.type}:${t.tmdb.id}` : `${t.type}:${t.id}`;
   const eps = actorEpisodes.get(key);
-  const guests = names.length > 5 && eps ? names.filter((n) => eps.get(n) === 1) : [];
-  if (guests.length) {
-    const main = names.filter((n) => !guests.includes(n));
-    const line = el('div', { class: `${cls} fav-line` }, '♥ ', ...join(main));
-    const more = el('button', { class: 'linklike', type: 'button', title: 'One-episode appearances', onclick: (e) => {
-      e.stopPropagation();
-      more.replaceWith(...(main.length ? [', '] : []), ...join(guests));
-    } }, `${main.length ? ' ' : ''}+${guests.length} more`);
-    line.append(more);
-    return line;
+  if (eps) names = names.map((n, i) => [n, i]).sort((x, y) => (eps.get(y[0]) || 0) - (eps.get(x[0]) || 0) || x[1] - y[1]).map((x) => x[0]);
+  const guest = (n) => names.length >= 5 && eps && eps.get(n) === 1;
+  const main = [];
+  let used = 0;
+  for (const n of names) {
+    if (guest(n)) continue;
+    if (main.length && used + n.length + 2 > budget) break;
+    main.push(n); used += n.length + 2;
   }
-  return el('div', { class: `${cls} fav-line` }, '♥ ', ...join(names));
+  const rest = names.filter((n) => !main.includes(n));
+  const line = el('div', { class: `${cls} fav-line` }, '♥ ', ...join(main));
+  if (rest.length) {
+    const more = el('button', { class: 'linklike', type: 'button', title: 'Show the rest', onclick: (e) => {
+      e.stopPropagation();
+      more.replaceWith(...(main.length ? [', '] : []), ...join(rest));
+      gap.remove();
+    } }, `+${rest.length} more`);
+    const gap = document.createTextNode(main.length ? ' ' : '');
+    line.append(gap, more);
+  }
+  return line;
 }
 export function showCard(s) {
   const href = `#/show/${encodeURIComponent(s.id)}`;
@@ -156,7 +170,7 @@ export function showRow(s) {
   return el('div', { class: 'show-row', onclick: cardClick(href) },
     el('a', { class: 'show-row-title', href }, s.title), statusSelect(s),
     el('div', { class: 'show-row-meta muted small' }, meta),
-    favLine(s, { cls: 'small show-row-meta' }));
+    favLine(s, { cls: 'small show-row-meta', budget: 40 }));
 }
 export const DENSITY_KEY = 'watchlist:density';
 export function getDensity() { try { return localStorage.getItem(DENSITY_KEY) === 'rows' ? 'rows' : 'cards'; } catch { return 'cards'; } }
@@ -177,6 +191,17 @@ export function personTile(p, sub) {
       el('a', { href: `#/actor/${p.id}`, class: 'person-name' }, p.name),
       sub ? el('div', { class: 'muted small' }, sub) : null),
     heartBtn(p, fav));
+}
+// A title's cast as person tiles, with each actor's other seen/famous titles under them ("Also in").
+export function castGrid(sec, t) {
+  const grid = el('div', { class: 'cast-grid' }, el('p', { class: 'muted' }, 'Loading cast…'));
+  sec.append(grid);
+  getCast(t).then((cast) => {
+    const tiles = cast.map((c) => ({ person: c, tile: personTile(c, c.character + (c.episodes ? ` · ${c.episodes} ep` : '')) }));
+    grid.replaceChildren(...tiles.map((x) => x.tile));
+    if (!cast.length) grid.append(el('p', { class: 'muted' }, 'No cast listed on TMDB.'));
+    else sec.querySelector('h2').after(wireAlsoIn(sec, tiles, t));
+  }).catch((e) => grid.replaceChildren(el('p', { class: 'muted' }, e.message)));
 }
 export function heartBtn(p, fav) {
   return el('button', { class: `heart ${fav ? 'on' : ''}`, 'data-person': String(p.id), title: fav ? 'Remove from favorites' : 'Add to favorites', 'aria-pressed': String(!!fav),

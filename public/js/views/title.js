@@ -2,14 +2,16 @@
 import { el, toast } from '../util.js';
 import { readOnly, normShow, listShowFor } from '../state.js';
 import { go, syncLastHash, render } from '../router.js';
-import { getCast, getDetails, detailsToShow } from '../tmdb.js';
+import { getDetails, detailsToShow } from '../tmdb.js';
 import { addFromTmdb, addAsFinished, possibleMatch, linkAndFill, removeShow } from '../library.js';
 import { describeNext } from '../facts.js';
-import { poster, metaLine, personTile, favLine } from '../ui.js';
+import { poster, metaLine, castGrid, favLine } from '../ui.js';
 import { backdropCard } from '../images.js';
 import { whereToWatch } from '../watch.js';
 import { recordView } from '../recent.js';
 import { pinTitle } from '../pagetitle.js';
+import { titleExtra, wikiBlurb } from '../extra.js';
+import { franchiseLine } from '../franchise.js';
 
 // ---------- Title page (a TMDB title that may not be on the list yet) ----------
 export function viewTitle(r) {
@@ -61,25 +63,23 @@ export function viewTitle(r) {
     head.replaceChildren(poster(d.poster_path, 'w342', 'poster big'), el('div', { class: 'show-head-body' },
       el('h1', {}, info.title),
       el('p', { class: 'muted' }, metaLine(info)),
-      favLine(t, { cls: '' }),
+      favLine(t, { cls: '', budget: 100 }),
       info.facts || info.country ? el('p', { class: 'small' },
         [info.facts && `TMDB: ${[info.facts.status, describeNext(info.facts)].filter(Boolean).join(', ')}`, [info.country, info.languages.join(', ')].filter(Boolean).join(' / ')].filter(Boolean).join(' · ')) : null,
       info.genres.length ? el('p', { class: 'small' }, info.genres.join(' · ')) : null,
+      franchiseLine(t),
       whereToWatch(t),
       d.tagline ? el('p', { class: 'small muted' }, el('i', {}, d.tagline)) : null,
       d.overview ? el('p', {}, d.overview) : null,
+      wikiBlurb(t),
+      titleExtra(t),
       matchNote || el('p', { class: 'muted small' }, 'Not on your list yet.'),
       el('div', { class: 'btn-row' }, addBtn, seenBtn,
         el('a', { class: 'btn ghost', href: `https://www.themoviedb.org/${t.type}/${t.id}`, target: '_blank', rel: 'noopener' }, 'View on TMDB'))));
     if (location.hash === here) pinTitle(head.querySelector('h1'));
   }).catch((e) => head.replaceChildren(el('p', { class: 'muted' }, e.message)));
   const sec = el('section', { class: 'card cast' }, el('h2', {}, 'Cast'));
-  const grid = el('div', { class: 'cast-grid' }, el('p', { class: 'muted' }, 'Loading cast…'));
-  sec.append(grid);
-  getCast(t).then((cast) => {
-    grid.replaceChildren(...cast.map((c) => personTile(c, c.character + (c.episodes ? ` · ${c.episodes} ep` : ''))));
-    if (!cast.length) grid.append(el('p', { class: 'muted' }, 'No cast listed on TMDB.'));
-  }).catch((e) => grid.replaceChildren(el('p', { class: 'muted' }, e.message)));
+  castGrid(sec, t);
   wrap.append(sec);
   return wrap;
 }
