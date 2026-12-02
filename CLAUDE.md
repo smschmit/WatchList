@@ -39,3 +39,8 @@ version number the app should now show once Netlify has deployed `main`:
 - **steps**: give step-by-step numbered instructions for doing the thing yourself. Include the exact URL
   for each page or setting whenever one exists (e.g. the Netlify, Supabase, TMDB or GitHub page), and name
   the buttons and menu items to click.
+- **mockup**: show mockup images of the proposed changes (render them and screenshot, or draw them)
+  before building, so the user can pick or adjust.
+- **my ultimate doc**: the user's Claude Doc "Stephanie's Ultimate Claude Reference Index, Shorthand, and
+  To Do List" (https://claude.ai/artifact/CV5f6Yv3BCDXVsraus7d9T). Its Shorthand table should match this
+  list; when shorthand is added here, add it there too.
